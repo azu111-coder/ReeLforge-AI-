@@ -163,8 +163,8 @@ object AudioMuxer {
             val outAudio = muxer.addTrack(audioExtractor.getTrackFormat(audioTrack))
             muxer.start()
             started = true
-            copyTrack(videoExtractor, videoTrack, muxer, outVideo)
-            copyTrack(audioExtractor, audioTrack, muxer, outAudio)
+            interleaveTracks(videoExtractor, videoTrack, muxer, outVideo,
+                audioExtractor, audioTrack, outAudio)
         } finally {
             if (started) runCatching { muxer?.stop() }
             muxer?.release()
@@ -173,22 +173,53 @@ object AudioMuxer {
         }
     }
 
-    private fun copyTrack(extractor: MediaExtractor, track: Int, muxer: MediaMuxer, outputTrack: Int) {
-        extractor.selectTrack(track)
-        val format = extractor.getTrackFormat(track)
-        val capacity = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
-            format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(256 * 1024)
-        } else 1024 * 1024
-        val buffer = ByteBuffer.allocate(capacity)
-        val info = MediaCodec.BufferInfo()
-        while (true) {
-            buffer.clear()
-            val size = extractor.readSampleData(buffer, 0)
-            if (size < 0) break
-            info.set(0, size, extractor.sampleTime, extractor.sampleFlags)
-            muxer.writeSampleData(outputTrack, buffer, info)
-            extractor.advance()
+    private fun interleaveTracks(
+        videoExtractor: MediaExtractor,
+        videoTrack: Int,
+        muxer: MediaMuxer,
+        outputVideoTrack: Int,
+        audioExtractor: MediaExtractor,
+        audioTrack: Int,
+        outputAudioTrack: Int
+    ) {
+        videoExtractor.selectTrack(videoTrack)
+        audioExtractor.selectTrack(audioTrack)
+        fun capacity(extractor: MediaExtractor, track: Int): Int {
+            val format = extractor.getTrackFormat(track)
+            return if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(1024 * 1024)
+            } else 4 * 1024 * 1024
         }
-        extractor.unselectTrack(track)
+        val videoBuffer = ByteBuffer.allocate(capacity(videoExtractor, videoTrack))
+        val audioBuffer = ByteBuffer.allocate(capacity(audioExtractor, audioTrack))
+        val videoInfo = MediaCodec.BufferInfo()
+        val audioInfo = MediaCodec.BufferInfo()
+        var videoSize: Int
+        var audioSize: Int
+        videoBuffer.clear()
+        videoSize = videoExtractor.readSampleData(videoBuffer, 0)
+        audioBuffer.clear()
+        audioSize = audioExtractor.readSampleData(audioBuffer, 0)
+        while (videoSize >= 0 || audioSize >= 0) {
+            val writeVideo = audioSize < 0 ||
+                (videoSize >= 0 && videoExtractor.sampleTime <= audioExtractor.sampleTime)
+            if (writeVideo) {
+                videoInfo.set(0, videoSize, videoExtractor.sampleTime, videoExtractor.sampleFlags)
+                videoBuffer.position(0)
+                muxer.writeSampleData(outputVideoTrack, videoBuffer, videoInfo)
+                videoExtractor.advance()
+                videoBuffer.clear()
+                videoSize = videoExtractor.readSampleData(videoBuffer, 0)
+            } else {
+                audioInfo.set(0, audioSize, audioExtractor.sampleTime, audioExtractor.sampleFlags)
+                audioBuffer.position(0)
+                muxer.writeSampleData(outputAudioTrack, audioBuffer, audioInfo)
+                audioExtractor.advance()
+                audioBuffer.clear()
+                audioSize = audioExtractor.readSampleData(audioBuffer, 0)
+            }
+        }
+        videoExtractor.unselectTrack(videoTrack)
+        audioExtractor.unselectTrack(audioTrack)
     }
 }
