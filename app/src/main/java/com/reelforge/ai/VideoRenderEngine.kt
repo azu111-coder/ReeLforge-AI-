@@ -28,8 +28,8 @@ import kotlin.math.min
  * Scene photographs receive a slow camera move and crossfade; narration is muxed into the final MP4.
  */
 object VideoRenderEngine {
-    private const val WIDTH = 720
-    private const val HEIGHT = 1280
+    private var WIDTH = 720
+    private var HEIGHT = 1280
     private const val FPS = 30
     private val main = Handler(Looper.getMainLooper())
 
@@ -166,6 +166,7 @@ object VideoRenderEngine {
         }
     }
 
+    @Synchronized
     private fun encode(
         title: String,
         scenes: List<ReelScene>,
@@ -178,8 +179,12 @@ object VideoRenderEngine {
         val codec = MediaCodec.createEncoderByType("video/avc")
         val info = codec.codecInfo.getCapabilitiesForType("video/avc")
         val videoCaps = info.videoCapabilities
-        require(videoCaps.areSizeAndRateSupported(WIDTH, HEIGHT, FPS.toDouble())) {
-            "Аппаратный кодек телефона не поддерживает вертикальное видео 720p при 30 FPS."
+        val supports720 = videoCaps.areSizeAndRateSupported(720, 1280, FPS.toDouble())
+        val supports540 = videoCaps.areSizeAndRateSupported(540, 960, FPS.toDouble())
+        when {
+            supports720 -> { WIDTH = 720; HEIGHT = 1280 }
+            supports540 -> { WIDTH = 540; HEIGHT = 960 }
+            else -> error("Телефонный видеокодек не поддерживает вертикальное видео 9:16 при 30 FPS даже в 540p.")
         }
         val formats = info.colorFormats.toSet()
         val colorFormat = when {
@@ -193,7 +198,7 @@ object VideoRenderEngine {
         }
         val format = MediaFormat.createVideoFormat("video/avc", WIDTH, HEIGHT).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
-            setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, if (WIDTH == 720) 5_000_000 else 3_000_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
