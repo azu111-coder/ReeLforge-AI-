@@ -13,19 +13,19 @@ import java.net.URLEncoder
  * If no eligible image is found, the renderer falls back to its designed scene artwork.
  */
 object SceneImageFetcher {
-    fun fetchForScenes(context: Context, scenes: List<ReelScene>, progress: (Int, Int) -> Unit): List<Bitmap?> {
+    fun fetchForScenes(context: Context, scenes: List<ReelScene>, progress: (Int, Int) -> Unit): List<List<Bitmap>> {
         return scenes.mapIndexed { index, scene ->
             progress(index + 1, scenes.size)
-            runCatching { findImage(context, scene) }.getOrNull()
+            runCatching { findImages(context, scene, 3) }.getOrElse { emptyList() }
         }
     }
 
-    private fun findImage(context: Context, scene: ReelScene): Bitmap? {
+    private fun findImages(context: Context, scene: ReelScene, wanted: Int): List<Bitmap> {
         val queryText = listOf(scene.heading, scene.visual.take(90))
             .joinToString(" ").replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().take(150)
-        if (queryText.isBlank()) return null
+        if (queryText.isBlank()) return emptyList()
         val query = URLEncoder.encode(queryText, "UTF-8")
-        val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=1000&format=json&formatversion=2"
+        val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrnamespace=6&gsrlimit=18&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=1000&format=json&formatversion=2"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
@@ -36,7 +36,9 @@ object SceneImageFetcher {
         try {
             if (connection.responseCode !in 200..299) return null
             val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            val pages = root.optJSONObject("query")?.optJSONArray("pages") ?: return null
+            val pages = root.optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
+            val results = mutableListOf<Bitmap>()
+            val seen = mutableSetOf<String>()
             for (i in 0 until pages.length()) {
                 val info = pages.optJSONObject(i)?.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
                 val metadata = info.optJSONObject("extmetadata") ?: continue
@@ -47,7 +49,7 @@ object SceneImageFetcher {
                     usage.contains("Public domain", true)
                 if (!allowed) continue
                 val imageUrl = info.optString("thumburl").ifBlank { info.optString("url") }
-                if (!imageUrl.startsWith("https://")) continue
+                if (!imageUrl.startsWith("https://") || !seen.add(imageUrl)) continue
                 val imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10000
                     readTimeout = 20000
@@ -55,12 +57,14 @@ object SceneImageFetcher {
                 }
                 try {
                     if (imageConnection.responseCode !in 200..299) continue
-                    return imageConnection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    val bitmap = imageConnection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    if (bitmap != null) results.add(bitmap)
+                    if (results.size >= wanted) break
                 } finally {
                     imageConnection.disconnect()
                 }
             }
-            return null
+            return results
         } finally {
             connection.disconnect()
         }
