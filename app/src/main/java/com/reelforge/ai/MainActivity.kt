@@ -106,7 +106,7 @@ private fun ReelForgeApp() {
                         Text("REELFORGE", fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         Text("AI REELS STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
                     }
-                    Text("MVP 0.6.0", color = Muted, fontSize = 10.sp)
+                    Text("MVP 0.7.0", color = Muted, fontSize = 10.sp)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (tab) {
