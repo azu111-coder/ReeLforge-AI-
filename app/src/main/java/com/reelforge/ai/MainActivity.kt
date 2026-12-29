@@ -218,34 +218,45 @@ private fun ReelForgeApp() {
                             onOpenSource = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
                             onGenerate = {
                                 if (idea.isBlank()) notice = "Сначала напиши тему ролика."
+                                else if (isResearching || isFindingImages) notice = "Подожди, текущая подготовка ещё не завершена."
                                 else {
-                                    val preparedScenes = ScriptEngine.create(idea.trim(), duration, format)
-                                    scenes = preparedScenes
-                                    generatedTopic = idea.trim()
-                                    sceneImages.flatten().forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
-                                    sceneImages = emptyList()
-                                    isFindingImages = true
-                                    imageProgress = "Подбираю изображения к сценам…"
-                                    Thread {
-                                        val found = SceneImageFetcher.fetchForScenes(context, idea.trim(), preparedScenes) { done, total ->
-                                            Handler(Looper.getMainLooper()).post { imageProgress = "Подбираю изображения: $done из $total сцен" }
-                                        }
-                                        Handler(Looper.getMainLooper()).post {
-                                            sceneImages = found
-                                            isFindingImages = false
-                                            val count = found.sumOf { it.size }
-                                            imageProgress = if (count > 0) "Подобрано изображений: $count" else "Открытые изображения не найдены; в монтаже будет использована графика."
-                                        }
-                                    }.start()
-                                    val project = ReelProject(UUID.randomUUID().toString(), idea.trim(),
-                                        duration, format, System.currentTimeMillis(), preparedScenes, researchSources)
-                                    activeProjectId = project.id
-                                    val updatedProjects = listOf(project) + projects.filterNot { it.id == project.id }
-                                    projects = updatedProjects
-                                    ProjectStore.save(context, updatedProjects)
-                                    renderedFile = null
-                                    savedVideoUri = null
-                                    notice = "Проект подготовлен и автоматически сохранён на телефоне. AI-шаблон работает офлайн."
+                                    val topic = idea.trim()
+                                    isResearching = true
+                                    researchError = ""
+                                    researchSources = emptyList()
+                                    notice = "Режиссёр изучает тему и собирает материал…"
+                                    TopicResearcher.search(topic) { result ->
+                                        isResearching = false
+                                        val foundSources = result.getOrElse { emptyList() }
+                                        researchSources = foundSources
+                                        val preparedScenes = ScriptEngine.create(topic, duration, format, foundSources)
+                                        scenes = preparedScenes
+                                        generatedTopic = topic
+                                        sceneImages.flatten().forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
+                                        sceneImages = emptyList()
+                                        isFindingImages = true
+                                        imageProgress = "Подбираю изображения к сценам…"
+                                        Thread {
+                                            val foundImages = SceneImageFetcher.fetchForScenes(context, topic, preparedScenes) { done, total ->
+                                                Handler(Looper.getMainLooper()).post { imageProgress = "Подбираю изображения: $done из $total сцен" }
+                                            }
+                                            Handler(Looper.getMainLooper()).post {
+                                                sceneImages = foundImages
+                                                isFindingImages = false
+                                                val imageCount = foundImages.sumOf { it.size }
+                                                imageProgress = if (imageCount > 0) "Подобрано изображений: $imageCount" else "Открытые изображения не найдены; в монтаже будет использована графика."
+                                                val project = ReelProject(UUID.randomUUID().toString(), topic,
+                                                    duration, format, System.currentTimeMillis(), preparedScenes, foundSources)
+                                                activeProjectId = project.id
+                                                val updatedProjects = listOf(project) + projects.filterNot { it.id == project.id }
+                                                projects = updatedProjects
+                                                ProjectStore.save(context, updatedProjects)
+                                                renderedFile = null
+                                                savedVideoUri = null
+                                                notice = if (foundSources.isNotEmpty()) "Сценарий собран по найденным материалам, иллюстрации подобраны, проект сохранён." else "Не удалось получить справочные материалы. Создан черновой сценарий; проверь факты перед публикацией."
+                                            }
+                                        }.start()
+                                    }
                                 }
                             },
                             onEdit = { editingScene = it },
