@@ -140,9 +140,6 @@ object VideoRenderEngine {
 
             val framesPerScene = max(1, seconds * FPS / scenes.size)
             val totalFrames = framesPerScene * scenes.size
-            val sceneFrames = scenes.mapIndexed { index, scene ->
-                makeFrame(title, scene, index, scenes.size, sceneImages.getOrNull(index))
-            }
             var frameIndex = 0
 
             while (frameIndex < totalFrames) {
@@ -152,7 +149,10 @@ object VideoRenderEngine {
                         codec.getInputImage(inputIndex)
                     } else null
                     val sceneIndex = min(scenes.lastIndex, frameIndex / framesPerScene)
-                    val frame = sceneFrames[sceneIndex]
+                    val sceneProgress = (frameIndex % framesPerScene).toFloat() / max(1, framesPerScene)
+                    val nextImage = sceneImages.getOrNull(min(scenes.lastIndex, sceneIndex + 1))
+                    val frame = makeFrame(title, scenes[sceneIndex], sceneIndex, scenes.size,
+                        sceneImages.getOrNull(sceneIndex), nextImage, sceneProgress)
                     if (image != null) {
                         writeImage(image, frame)
                     } else {
@@ -233,18 +233,28 @@ object VideoRenderEngine {
         val packedSize = WIDTH * HEIGHT * 3 / 2
     }
 
-    private fun makeFrame(title: String, scene: ReelScene, index: Int, count: Int, photo: Bitmap?): YuvFrame {
+    private fun makeFrame(title: String, scene: ReelScene, index: Int, count: Int, photo: Bitmap?, nextPhoto: Bitmap?, progress: Float): YuvFrame {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas.drawColor(android.graphics.Color.rgb(13, 19, 27))
         if (photo != null && !photo.isRecycled) {
-            val scale = max(WIDTH.toFloat() / photo.width, HEIGHT.toFloat() / photo.height)
-            val drawWidth = photo.width * scale
-            val drawHeight = photo.height * scale
-            val left = (WIDTH - drawWidth) / 2f
-            val top = (HEIGHT - drawHeight) / 2f
+            val baseScale = max(WIDTH.toFloat() / photo.width, HEIGHT.toFloat() / photo.height)
+            val zoom = 1.04f + 0.09f * progress
+            val drawWidth = photo.width * baseScale * zoom
+            val drawHeight = photo.height * baseScale * zoom
+            val drift = if (index % 2 == 0) -1f else 1f
+            val left = (WIDTH - drawWidth) / 2f + drift * progress * 28f
+            val top = (HEIGHT - drawHeight) / 2f - drift * progress * 24f
             canvas.drawBitmap(photo, null, RectF(left, top, left + drawWidth, top + drawHeight), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            if (nextPhoto != null && !nextPhoto.isRecycled && progress > 0.88f) {
+                val alpha = (((progress - 0.88f) / 0.12f) * 150f).toInt().coerceIn(0, 150)
+                val nextScale = max(WIDTH.toFloat() / nextPhoto.width, HEIGHT.toFloat() / nextPhoto.height) * 1.04f
+                val nw = nextPhoto.width * nextScale
+                val nh = nextPhoto.height * nextScale
+                val transitionPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }
+                canvas.drawBitmap(nextPhoto, null, RectF((WIDTH - nw) / 2f, (HEIGHT - nh) / 2f, (WIDTH + nw) / 2f, (HEIGHT + nh) / 2f), transitionPaint)
+            }
             paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, HEIGHT.toFloat(),
                 intArrayOf(0x88060A10.toInt(), 0x22060A10, 0xDD060A10.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
         } else {
