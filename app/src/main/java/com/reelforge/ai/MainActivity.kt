@@ -1,7 +1,9 @@
 package com.reelforge.ai
 
 import android.content.Intent
-import android.os.Bundle\nimport android.speech.tts.TextToSpeech\nimport java.util.Locale
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -45,6 +47,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ReelForgeApp() {
     val context = LocalContext.current
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember(context) { TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS } }
+    LaunchedEffect(ttsReady) { if (ttsReady) tts.setLanguage(Locale("ru")) }
+    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
     var tab by remember { mutableStateOf(StudioTab.CREATE) }
     var idea by remember { mutableStateOf("") }
     var duration by remember { mutableStateOf("60 сек") }
@@ -84,7 +90,7 @@ private fun ReelForgeApp() {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (tab) {
                         StudioTab.CREATE -> CreateScreen(idea, { idea = it }, duration, { duration = it },
-                            format, { format = it }, scenes, generatedTopic,
+                            format, { format = it }, scenes, generatedTopic, tts, ttsReady,
                             onGenerate = {
                                 if (idea.isBlank()) notice = "Сначала напиши тему ролика."
                                 else {
@@ -152,6 +158,7 @@ private fun ReelForgeApp() {
 private fun CreateScreen(
     idea: String, onIdea: (String) -> Unit, duration: String, onDuration: (String) -> Unit,
     format: String, onFormat: (String) -> Unit, scenes: List<ReelScene>, topic: String,
+    tts: TextToSpeech, ttsReady: Boolean,
     onGenerate: () -> Unit, onEdit: (ReelScene) -> Unit, onSave: () -> Unit, onExport: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
