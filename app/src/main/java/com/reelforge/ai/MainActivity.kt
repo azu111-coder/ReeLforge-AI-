@@ -1,6 +1,9 @@
 package com.reelforge.ai
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import android.net.Uri
 import android.os.Bundle
@@ -9,6 +12,7 @@ import android.speech.tts.Voice
 import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +31,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +66,9 @@ private fun ReelForgeApp() {
     var duration by remember { mutableStateOf("60 сек") }
     var format by remember { mutableStateOf("Документальный") }
     var scenes by remember { mutableStateOf<List<ReelScene>>(emptyList()) }
+    var sceneImages by remember { mutableStateOf<List<List<Bitmap>>>(emptyList()) }
+    var isFindingImages by remember { mutableStateOf(false) }
+    var imageProgress by remember { mutableStateOf("") }
     var generatedTopic by remember { mutableStateOf("") }
     var editingScene by remember { mutableStateOf<ReelScene?>(null) }
     var projects by remember { mutableStateOf(ProjectStore.load(context)) }
@@ -112,7 +121,7 @@ private fun ReelForgeApp() {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (tab) {
                         StudioTab.CREATE -> CreateScreen(idea, { idea = it }, duration, { duration = it },
-                            format, { format = it }, scenes, generatedTopic, tts, ttsReady,
+                            format, { format = it }, scenes, sceneImages, isFindingImages, imageProgress, generatedTopic, tts, ttsReady,
                             researchSources, isResearching, researchError,
                             isRendering, renderProgress, renderedFile != null, savedVideoUri != null,
                             russianVoices.map { it.name }, selectedVoiceName,
@@ -213,6 +222,21 @@ private fun ReelForgeApp() {
                                     val preparedScenes = ScriptEngine.create(idea.trim(), duration, format)
                                     scenes = preparedScenes
                                     generatedTopic = idea.trim()
+                                    sceneImages.flatten().forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
+                                    sceneImages = emptyList()
+                                    isFindingImages = true
+                                    imageProgress = "Подбираю изображения к сценам…"
+                                    Thread {
+                                        val found = SceneImageFetcher.fetchForScenes(context, idea.trim(), preparedScenes) { done, total ->
+                                            Handler(Looper.getMainLooper()).post { imageProgress = "Подбираю изображения: $done из $total сцен" }
+                                        }
+                                        Handler(Looper.getMainLooper()).post {
+                                            sceneImages = found
+                                            isFindingImages = false
+                                            val count = found.sumOf { it.size }
+                                            imageProgress = if (count > 0) "Подобрано изображений: $count" else "Открытые изображения не найдены; в монтаже будет использована графика."
+                                        }
+                                    }.start()
                                     val project = ReelProject(UUID.randomUUID().toString(), idea.trim(),
                                         duration, format, System.currentTimeMillis(), preparedScenes, researchSources)
                                     activeProjectId = project.id
@@ -290,7 +314,8 @@ private fun ReelForgeApp() {
 @Composable
 private fun CreateScreen(
     idea: String, onIdea: (String) -> Unit, duration: String, onDuration: (String) -> Unit,
-    format: String, onFormat: (String) -> Unit, scenes: List<ReelScene>, topic: String,
+    format: String, onFormat: (String) -> Unit, scenes: List<ReelScene>, sceneImages: List<List<Bitmap>>,
+    isFindingImages: Boolean, imageProgress: String, topic: String,
     tts: TextToSpeech, ttsReady: Boolean,
     researchSources: List<ResearchSource>, isResearching: Boolean, researchError: String,
     isRendering: Boolean, renderProgress: String, hasRenderedFile: Boolean, hasSavedVideo: Boolean,
@@ -367,8 +392,14 @@ private fun CreateScreen(
                 Column(Modifier.weight(1f)) { SectionLabel("РАСКАДРОВКА"); Text(topic, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 Text("${scenes.size} сцен", color = Muted, fontSize = 11.sp)
             }
-            Text("Подготовленный офлайн-проект. Текст сценария готовится офлайн; при монтаже ищутся открытые видео и фотографии, а недостающие планы заменяются графикой.", color = Muted, fontSize = 11.sp)
-            scenes.forEach { scene -> SceneCard(scene, tts, ttsReady) { onEdit(scene) } }
+            Text("Иллюстрации подбираются к каждой сцене из открытых коллекций. Это бесплатный поиск фотографий, а не платная нейросетевая генерация.", color = Muted, fontSize = 11.sp)
+            if (isFindingImages || imageProgress.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isFindingImages) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
+                    Text(imageProgress, color = if (isFindingImages) Accent else Muted, fontSize = 11.sp)
+                }
+            }
+            scenes.forEach { scene -> SceneCard(scene, sceneImages.getOrNull(scene.number - 1).orEmpty(), tts, ttsReady) { onEdit(scene) } }
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 SectionLabel("ГОЛОС ДИКТОРА")
@@ -439,7 +470,7 @@ private fun ChoiceRow(items: List<String>, selected: String, onSelect: (String) 
 }
 
 @Composable
-private fun SceneCard(scene: ReelScene, tts: TextToSpeech, ttsReady: Boolean, onClick: () -> Unit) {
+private fun SceneCard(scene: ReelScene, images: List<Bitmap>, tts: TextToSpeech, ttsReady: Boolean, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp))
         .border(1.dp, Color.White.copy(alpha = .06f), RoundedCornerShape(17.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -448,6 +479,14 @@ private fun SceneCard(scene: ReelScene, tts: TextToSpeech, ttsReady: Boolean, on
             Spacer(Modifier.weight(1f)); Text(scene.timecode, color = Muted, fontSize = 10.sp)
         }
         Text(scene.heading, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (images.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                images.forEachIndexed { index, bitmap ->
+                    if (!bitmap.isRecycled) Image(bitmap.asImageBitmap(), contentDescription = "Иллюстрация к сцене " + scene.number,
+                        modifier = Modifier.width(178.dp).height(190.dp), contentScale = ContentScale.Crop)
+                }
+            }
+        }
         Text(scene.voiceover, fontSize = 12.sp, lineHeight = 18.sp)
         Text("КАДР: ${scene.visual}", color = Color(0xFFD0D5DD), fontSize = 11.sp, lineHeight = 16.sp)
         Text("ТИТР: ${scene.caption}", color = Color(0xFFFFB49F), fontSize = 10.sp)
