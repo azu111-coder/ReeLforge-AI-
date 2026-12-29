@@ -17,15 +17,77 @@ import kotlin.math.min
  */
 object AudioMuxer {
     fun addNarration(videoFile: File, wavFile: File, outputFile: File) {
-        val wav = parseWav(wavFile)
         val aacFile = File(outputFile.parentFile, "reelforge_audio_${System.currentTimeMillis()}.aac")
         try {
-            encodeAac(wav, aacFile)
+            encodeAac(parseWav(wavFile), aacFile)
+            muxTracks(videoFile, aacFile, outputFile)
+        } finally { aacFile.delete() }
+        check(outputFile.exists() && outputFile.length() > 1024) { "Не удалось добавить звук в MP4." }
+    }
+
+    fun addNarrationWithMusic(videoFile: File, narrationFile: File, musicFile: File, outputFile: File) {
+        val narration = parseWav(narrationFile)
+        val music = parseWav(musicFile)
+        val mixedFile = File(outputFile.parentFile, "reelforge_mix_${System.currentTimeMillis()}.wav")
+        val aacFile = File(outputFile.parentFile, "reelforge_audio_${System.currentTimeMillis()}.aac")
+        try {
+            mixPcm(narration, music, mixedFile)
+            encodeAac(parseWav(mixedFile), aacFile)
             muxTracks(videoFile, aacFile, outputFile)
         } finally {
+            mixedFile.delete()
             aacFile.delete()
         }
-        check(outputFile.exists() && outputFile.length() > 1024) { "Не удалось добавить звук в MP4." }
+        check(outputFile.exists() && outputFile.length() > 1024) { "Не удалось добавить музыку и голос в MP4." }
+    }
+
+    private fun mixPcm(voice: WavData, music: WavData, output: File) {
+        val channels = voice.channels
+        val rate = voice.sampleRate
+        val voiceFrames = voice.length / (voice.channels * 2)
+        val musicFrames = music.length / (music.channels * 2)
+        val totalFrames = maxOf(voiceFrames, (musicFrames.toLong() * rate / music.sampleRate).toInt())
+        val dataBytes = totalFrames * channels * 2
+        FileOutputStream(output).use { stream ->
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+            header.put("RIFF".toByteArray(Charsets.US_ASCII)); header.putInt(36 + dataBytes)
+            header.put("WAVE".toByteArray(Charsets.US_ASCII)); header.put("fmt ".toByteArray(Charsets.US_ASCII))
+            header.putInt(16); header.putShort(1); header.putShort(channels.toShort())
+            header.putInt(rate); header.putInt(rate * channels * 2)
+            header.putShort((channels * 2).toShort()); header.putShort(16)
+            header.put("data".toByteArray(Charsets.US_ASCII)); header.putInt(dataBytes)
+            stream.write(header.array())
+            val voiceView = ByteBuffer.wrap(voice.bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val musicView = ByteBuffer.wrap(music.bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val chunkFrames = 4096
+            val out = ByteBuffer.allocate(chunkFrames * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
+            var frame = 0
+            while (frame < totalFrames) {
+                out.clear()
+                val count = min(chunkFrames, totalFrames - frame)
+                for (n in 0 until count) {
+                    val f = frame + n
+                    for (ch in 0 until channels) {
+                        val voiceFrame = if (f < voiceFrames) {
+                            val vc = if (voice.channels == 1) 0 else ch
+                            voiceView.getShort(voice.offset + (f * voice.channels + vc) * 2).toInt()
+                        } else 0
+                        val musicPosition = f.toDouble() * music.sampleRate / rate
+                        val m0 = musicPosition.toInt().coerceIn(0, maxOf(0, musicFrames - 1))
+                        val m1 = (m0 + 1).coerceAtMost(maxOf(0, musicFrames - 1))
+                        val mc = if (music.channels == 1) 0 else ch.coerceAtMost(music.channels - 1)
+                        val a = if (musicFrames > 0) musicView.getShort(music.offset + (m0 * music.channels + mc) * 2).toInt() else 0
+                        val b = if (musicFrames > 0) musicView.getShort(music.offset + (m1 * music.channels + mc) * 2).toInt() else 0
+                        val fraction = musicPosition - musicPosition.toInt()
+                        val bed = (a + (b - a) * fraction).toInt()
+                        val mixed = (voiceFrame * 0.96 + bed * 0.17).toInt().coerceIn(-32768, 32767)
+                        out.putShort(mixed.toShort())
+                    }
+                }
+                stream.write(out.array(), 0, out.position())
+                frame += count
+            }
+        }
     }
 
     private data class WavData(val bytes: ByteArray, val offset: Int, val length: Int, val sampleRate: Int, val channels: Int, val bits: Int)
