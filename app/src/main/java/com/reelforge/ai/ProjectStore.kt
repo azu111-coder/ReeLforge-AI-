@@ -10,7 +10,8 @@ data class ReelProject(
     val duration: String,
     val style: String,
     val updatedAt: Long,
-    val scenes: List<ReelScene>
+    val scenes: List<ReelScene>,
+    val sources: List<ResearchSource> = emptyList()
 )
 
 object ProjectStore {
@@ -29,8 +30,13 @@ object ProjectStore {
                     ReelScene(s.optInt("number"), s.optString("timecode"), s.optString("heading"),
                         s.optString("voiceover"), s.optString("visual"), s.optString("caption"))
                 }
+                val sourceArray = item.optJSONArray("sources") ?: JSONArray()
+                val sources = (0 until sourceArray.length()).map { j ->
+                    val source = sourceArray.getJSONObject(j)
+                    ResearchSource(source.optString("title"), source.optString("extract"), source.optString("url"))
+                }
                 ReelProject(item.optString("id"), item.optString("title"), item.optString("duration"),
-                    item.optString("style"), item.optLong("updatedAt"), scenes)
+                    item.optString("style"), item.optLong("updatedAt"), scenes, sources)
             }
         }.getOrDefault(emptyList())
     }
@@ -46,10 +52,16 @@ object ProjectStore {
                     put("visual", scene.visual); put("caption", scene.caption)
                 })
             }
+            val sources = JSONArray()
+            project.sources.forEach { source ->
+                sources.put(JSONObject().apply {
+                    put("title", source.title); put("extract", source.extract); put("url", source.url)
+                })
+            }
             array.put(JSONObject().apply {
                 put("id", project.id); put("title", project.title)
                 put("duration", project.duration); put("style", project.style)
-                put("updatedAt", project.updatedAt); put("scenes", scenes)
+                put("updatedAt", project.updatedAt); put("scenes", scenes); put("sources", sources)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
