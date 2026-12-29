@@ -136,20 +136,31 @@ private fun ReelForgeApp() {
                             },
                             onRender = {
                                 if (scenes.isEmpty()) notice = "Сначала создай проект."
+                                else if (!ttsReady) notice = "Синтез речи Android ещё не готов."
+                                else if (selectedVoiceName.isBlank()) notice = "Выбери доступный голос диктора."
                                 else {
                                     persistCurrent()
                                     isRendering = true
                                     renderedFile = null
                                     savedVideoUri = null
-                                    renderProgress = "Подготовка кадров…"
-                                    VideoRenderEngine.render(context, generatedTopic, duration, scenes,
-                                        onProgress = { renderProgress = it }) { result ->
-                                        isRendering = false
-                                        result.onSuccess { file ->
-                                            renderedFile = file
-                                            notice = "Видео готово. Теперь сохрани MP4 в галерею."
+                                    renderProgress = "Создаю дикторскую дорожку…"
+                                    val narration = scenes.joinToString("\\n\\n") { it.voiceover }
+                                    VoiceNarrationEngine.createTemp(context, tts, selectedVoiceName, narration) { voiceResult ->
+                                        voiceResult.onSuccess { narrationFile ->
+                                            VideoRenderEngine.render(context, generatedTopic, duration, scenes,
+                                                narrationFile = narrationFile,
+                                                onProgress = { renderProgress = it }) { result ->
+                                                isRendering = false
+                                                result.onSuccess { file ->
+                                                    renderedFile = file
+                                                    notice = "Готово: видео с изображениями и голосом. Сохрани MP4 в галерею."
+                                                }.onFailure { error ->
+                                                    notice = "Ошибка создания видео: ${error.message ?: "неизвестная ошибка"}"
+                                                }
+                                            }
                                         }.onFailure { error ->
-                                            notice = "Ошибка рендеринга: ${error.message ?: "неизвестная ошибка"}"
+                                            isRendering = false
+                                            notice = "Не удалось создать голос: ${error.message ?: "ошибка"}"
                                         }
                                     }
                                 }
