@@ -5,16 +5,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,8 +41,10 @@ private fun ReelForgeApp() {
     var idea by remember { mutableStateOf("") }
     var duration by remember { mutableStateOf("60 сек") }
     var format by remember { mutableStateOf("Документальный") }
-    var status by remember { mutableStateOf("Опиши идею — режиссёр подготовит проект ролика.") }
+    var scenes by remember { mutableStateOf<List<ReelScene>>(emptyList()) }
+    var generatedTopic by remember { mutableStateOf("") }
     val durations = listOf("40 сек", "60 сек", "2 мин", "5 мин")
+
     MaterialTheme(colorScheme = darkColorScheme(
         background = Ink, surface = Panel, primary = Accent,
         onBackground = Color.White, onSurface = Color.White
@@ -61,7 +62,6 @@ private fun ReelForgeApp() {
                         Text("REELFORGE", fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         Text("AI REELS STUDIO", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
                     }
-                    Icon(Icons.Default.Tune, null, tint = Muted)
                 }
 
                 Box(Modifier.fillMaxWidth().height(190.dp).background(
@@ -71,8 +71,7 @@ private fun ReelForgeApp() {
                     Column(Modifier.align(Alignment.BottomStart)) {
                         Text("ОТ ИДЕИ ДО REELS", color = Color(0xFFFFB49F), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text("Твоя личная
-AI-киностудия", fontSize = 29.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+                        Text("Твоя личная\nAI-киностудия", fontSize = 29.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
                         Text("Сценарий. Кадры. Голос. Монтаж.", color = Color.White.copy(alpha = .72f), fontSize = 12.sp)
                     }
                     Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFFFB49F), modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
@@ -95,7 +94,7 @@ AI-киностудия", fontSize = 29.sp, lineHeight = 32.sp, fontWeight = Fon
 
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("ДЛИТЕЛЬНОСТЬ", fontSize = 11.sp, color = Muted, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         durations.forEach { item ->
                             FilterChip(selected = duration == item, onClick = { duration = item }, label = { Text(item, fontSize = 12.sp) })
                         }
@@ -104,7 +103,7 @@ AI-киностудия", fontSize = 29.sp, lineHeight = 32.sp, fontWeight = Fon
 
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("СТИЛЬ РОЛИКА", fontSize = 11.sp, color = Muted, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Документальный", "История", "Фантастика").forEach { item ->
                             FilterChip(selected = format == item, onClick = { format = item }, label = { Text(item, fontSize = 11.sp) })
                         }
@@ -113,8 +112,13 @@ AI-киностудия", fontSize = 29.sp, lineHeight = 32.sp, fontWeight = Fon
 
                 Button(
                     onClick = {
-                        status = if (idea.isBlank()) "Сначала напиши тему будущего Reels." else
-                            "Идея принята. Следующий этап — подключение сценариста и сборка раскадровки."
+                        if (idea.isBlank()) {
+                            scenes = emptyList()
+                            generatedTopic = ""
+                        } else {
+                            scenes = ScriptEngine.create(idea.trim(), duration, format)
+                            generatedTopic = idea.trim()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(17.dp),
@@ -122,17 +126,50 @@ AI-киностудия", fontSize = 29.sp, lineHeight = 32.sp, fontWeight = Fon
                 ) {
                     Icon(Icons.Default.AutoAwesome, null)
                     Spacer(Modifier.width(9.dp))
-                    Text("СОЗДАТЬ REELS", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("СОЗДАТЬ СЦЕНАРИЙ", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
-                Text(status, color = Muted, fontSize = 12.sp)
+
+                if (idea.isBlank() && scenes.isEmpty()) {
+                    Text("Введи тему, выбери формат и получи план ролика по сценам.", color = Muted, fontSize = 12.sp)
+                }
+
+                if (scenes.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("ЧЕРНОВИК СЦЕНАРИЯ", color = Color(0xFFFFB49F), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text(generatedTopic, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("План создан офлайн по шаблонам. Для документального ролика факты и источники нужно проверить перед публикацией.", color = Muted, fontSize = 11.sp)
+                        scenes.forEach { scene -> SceneCard(scene) }
+                    }
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FeatureCard("TREND RADAR", "Поиск идей и трендов", Icons.Default.TrendingUp, Modifier.weight(1f))
-                    FeatureCard("МОИ ПРОЕКТЫ", "Сценарии и ролики", Icons.Default.Movie, Modifier.weight(1f))
+                    FeatureCard("TREND RADAR", "Следующий модуль", Icons.Default.TrendingUp, Modifier.weight(1f))
+                    FeatureCard("МОИ ПРОЕКТЫ", "Сохранение — следующий этап", Icons.Default.Movie, Modifier.weight(1f))
                 }
-                Text("REELFORGE AI  •  РАННЯЯ ВЕРСИЯ 0.1.0", color = Color(0xFF68717D), fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text("REELFORGE AI  •  MVP 0.2.0", color = Color(0xFF68717D), fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
         }
+    }
+}
+
+@Composable
+private fun SceneCard(scene: ReelScene) {
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(alpha = .06f), RoundedCornerShape(18.dp)).padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("СЦЕНА ${scene.number}", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.weight(1f))
+            Text(scene.timecode, color = Muted, fontSize = 10.sp)
+        }
+        Text(scene.heading, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("ТЕКСТ ДИКТОРА", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(scene.voiceover, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("ЧТО В КАДРЕ", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(scene.visual, color = Color(0xFFD0D5DD), fontSize = 12.sp, lineHeight = 17.sp)
+        Text("ТИТР: ${scene.caption}", color = Color(0xFFFFB49F), fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 
