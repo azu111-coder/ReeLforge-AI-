@@ -1,7 +1,7 @@
 package com.reelforge.ai
 
 import android.content.Intent
-import android.os.Bundle
+import android.os.Bundle\nimport android.speech.tts.TextToSpeech\nimport java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -193,7 +193,7 @@ private fun CreateScreen(
                 Text("${scenes.size} сцен", color = Muted, fontSize = 11.sp)
             }
             Text("Черновик создан локальным шаблонным движком. Документальные факты и источники пока не проверяются.", color = Muted, fontSize = 11.sp)
-            scenes.forEach { scene -> SceneCard(scene) { onEdit(scene) } }
+            scenes.forEach { scene -> SceneCard(scene, tts, ttsReady) { onEdit(scene) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Сохранить") }
                 Button(onClick = onExport, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp),
@@ -216,7 +216,7 @@ private fun ChoiceRow(items: List<String>, selected: String, onSelect: (String) 
 }
 
 @Composable
-private fun SceneCard(scene: ReelScene, onClick: () -> Unit) {
+private fun SceneCard(scene: ReelScene, tts: TextToSpeech, ttsReady: Boolean, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp))
         .border(1.dp, Color.White.copy(alpha = .06f), RoundedCornerShape(17.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -228,7 +228,7 @@ private fun SceneCard(scene: ReelScene, onClick: () -> Unit) {
         Text(scene.voiceover, fontSize = 12.sp, lineHeight = 18.sp)
         Text("КАДР: ${scene.visual}", color = Color(0xFFD0D5DD), fontSize = 11.sp, lineHeight = 16.sp)
         Text("ТИТР: ${scene.caption}", color = Color(0xFFFFB49F), fontSize = 10.sp)
-        TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp)) { Text("Изменить сцену", color = Accent, fontSize = 11.sp) }
+        Row(verticalAlignment = Alignment.CenterVertically) {\n            TextButton(onClick = { if (ttsReady) tts.speak(scene.voiceover, TextToSpeech.QUEUE_FLUSH, null, "reelforge_scene_\\${scene.number}") }, enabled = ttsReady, contentPadding = PaddingValues(0.dp)) { Text(if (ttsReady) "Прослушать голос" else "Голос недоступен", color = Accent, fontSize = 11.sp) }\n            Spacer(Modifier.width(12.dp))\n            TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp)) { Text("Изменить", color = Accent, fontSize = 11.sp) }\n        }
     }
 }
 
