@@ -1,6 +1,7 @@
 package com.reelforge.ai
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import java.util.Locale
@@ -61,6 +62,9 @@ private fun ReelForgeApp() {
     var projects by remember { mutableStateOf(ProjectStore.load(context)) }
     var activeProjectId by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf("") }
+    var researchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
+    var isResearching by remember { mutableStateOf(false) }
+    var researchError by remember { mutableStateOf("") }
 
     fun persistCurrent() {
         if (scenes.isEmpty()) return
@@ -91,6 +95,23 @@ private fun ReelForgeApp() {
                     when (tab) {
                         StudioTab.CREATE -> CreateScreen(idea, { idea = it }, duration, { duration = it },
                             format, { format = it }, scenes, generatedTopic, tts, ttsReady,
+                            researchSources, isResearching, researchError,
+                            onResearch = {
+                                if (idea.isBlank()) researchError = "Сначала введи тему для поиска."
+                                else {
+                                    isResearching = true
+                                    researchError = ""
+                                    researchSources = emptyList()
+                                    TopicResearcher.search(idea.trim()) { result ->
+                                        isResearching = false
+                                        result.onSuccess { found ->
+                                            researchSources = found
+                                            if (found.isEmpty()) researchError = "По этой формулировке ничего не найдено. Попробуй уточнить запрос."
+                                        }.onFailure { error -> researchError = error.message ?: "Не удалось выполнить поиск." }
+                                    }
+                                }
+                            },
+                            onOpenSource = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },
                             onGenerate = {
                                 if (idea.isBlank()) notice = "Сначала напиши тему ролика."
                                 else {
@@ -159,6 +180,8 @@ private fun CreateScreen(
     idea: String, onIdea: (String) -> Unit, duration: String, onDuration: (String) -> Unit,
     format: String, onFormat: (String) -> Unit, scenes: List<ReelScene>, topic: String,
     tts: TextToSpeech, ttsReady: Boolean,
+    researchSources: List<ResearchSource>, isResearching: Boolean, researchError: String,
+    onResearch: () -> Unit, onOpenSource: (String) -> Unit,
     onGenerate: () -> Unit, onEdit: (ReelScene) -> Unit, onSave: () -> Unit, onExport: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -193,6 +216,35 @@ private fun CreateScreen(
             shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
             Icon(Icons.Default.AutoAwesome, null); Spacer(Modifier.width(8.dp))
             Text("СОЗДАТЬ СЦЕНАРИЙ", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+        OutlinedButton(onClick = onResearch, modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(15.dp), enabled = !isResearching) {
+            if (isResearching) {
+                CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(9.dp))
+                Text("ИЩУ ИСТОЧНИКИ…")
+            } else {
+                Text("ИССЛЕДОВАТЬ ТЕМУ")
+            }
+        }
+        if (researchError.isNotBlank()) {
+            Text(researchError, color = Color(0xFFFFB49F), fontSize = 11.sp)
+        }
+        if (researchSources.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionLabel("НАЙДЕННЫЕ МАТЕРИАЛЫ • WIKIPEDIA")
+                Text("Это справочные материалы для старта. Перед публикацией проверяй важные утверждения по независимым источникам.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                researchSources.forEach { source ->
+                    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(source.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(source.extract.ifBlank { "Краткое описание отсутствует." }, color = Color(0xFFD0D5DD), fontSize = 11.sp, lineHeight = 16.sp)
+                        TextButton(onClick = { onOpenSource(source.url) }, contentPadding = PaddingValues(0.dp)) {
+                            Text("Открыть источник ↗", color = Accent, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
         }
         if (scenes.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
