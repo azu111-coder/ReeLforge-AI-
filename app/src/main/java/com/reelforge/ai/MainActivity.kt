@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.UUID
+import java.io.File
 
 private val Ink = Color(0xFF101216)
 private val Panel = Color(0xFF1A1E25)
@@ -65,6 +66,11 @@ private fun ReelForgeApp() {
     var researchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
     var isResearching by remember { mutableStateOf(false) }
     var researchError by remember { mutableStateOf("") }
+    var isRendering by remember { mutableStateOf(false) }
+    var renderProgress by remember { mutableStateOf("") }
+    var renderedFile by remember { mutableStateOf<File?>(null) }
+    var savedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var isSavingVideo by remember { mutableStateOf(false) }
 
     fun persistCurrent() {
         if (scenes.isEmpty()) return
@@ -96,6 +102,50 @@ private fun ReelForgeApp() {
                         StudioTab.CREATE -> CreateScreen(idea, { idea = it }, duration, { duration = it },
                             format, { format = it }, scenes, generatedTopic, tts, ttsReady,
                             researchSources, isResearching, researchError,
+                            isRendering, renderProgress, renderedFile != null, savedVideoUri != null,
+                            onRender = {
+                                if (scenes.isEmpty()) notice = "Сначала создай проект."
+                                else {
+                                    persistCurrent()
+                                    isRendering = true
+                                    renderedFile = null
+                                    savedVideoUri = null
+                                    renderProgress = "Подготовка кадров…"
+                                    VideoRenderEngine.render(context, generatedTopic, duration, scenes,
+                                        onProgress = { renderProgress = it }) { result ->
+                                        isRendering = false
+                                        result.onSuccess { file ->
+                                            renderedFile = file
+                                            notice = "Видео готово. Теперь сохрани MP4 в галерею."
+                                        }.onFailure { error ->
+                                            notice = "Ошибка рендеринга: ${error.message ?: "неизвестная ошибка"}"
+                                        }
+                                    }
+                                }
+                            },
+                            onSaveMp4 = {
+                                val file = renderedFile
+                                if (file != null && !isSavingVideo) {
+                                    isSavingVideo = true
+                                    VideoRenderEngine.saveToGallery(context, file) { result ->
+                                        isSavingVideo = false
+                                        result.onSuccess { uri ->
+                                            savedVideoUri = uri
+                                            notice = "MP4 сохранён в папку Movies/ReelForge."
+                                        }.onFailure { error ->
+                                            notice = "Не удалось сохранить MP4: ${error.message ?: "ошибка"}"
+                                        }
+                                    }
+                                }
+                            },
+                            onPreviewVideo = {
+                                savedVideoUri?.let { uri ->
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                    }.onFailure { notice = "Не найдено приложение для просмотра видео." }
+                                }
+                            },
                             onResearch = {
                                 if (idea.isBlank()) researchError = "Сначала введи тему для поиска."
                                 else {
@@ -190,6 +240,8 @@ private fun CreateScreen(
     format: String, onFormat: (String) -> Unit, scenes: List<ReelScene>, topic: String,
     tts: TextToSpeech, ttsReady: Boolean,
     researchSources: List<ResearchSource>, isResearching: Boolean, researchError: String,
+    isRendering: Boolean, renderProgress: String, hasRenderedFile: Boolean, hasSavedVideo: Boolean,
+    onRender: () -> Unit, onSaveMp4: () -> Unit, onPreviewVideo: () -> Unit,
     onResearch: () -> Unit, onOpenSource: (String) -> Unit,
     onGenerate: () -> Unit, onEdit: (ReelScene) -> Unit, onSave: () -> Unit, onExport: () -> Unit
 ) {
@@ -224,7 +276,7 @@ private fun CreateScreen(
         Button(onClick = onGenerate, modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
             Icon(Icons.Default.AutoAwesome, null); Spacer(Modifier.width(8.dp))
-            Text("СОЗДАТЬ СЦЕНАРИЙ", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("СОЗДАТЬ ПРОЕКТ", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         OutlinedButton(onClick = onResearch, modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(15.dp), enabled = !isResearching) {
@@ -260,10 +312,33 @@ private fun CreateScreen(
                 Column(Modifier.weight(1f)) { SectionLabel("РАСКАДРОВКА"); Text(topic, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 Text("${scenes.size} сцен", color = Muted, fontSize = 11.sp)
             }
-            Text("Офлайн-черновик: это структура и заготовка текста, а не полноценный AI-сценарий. Найденные материалы пока не проверяются автоматически и не встроены в текст сцен.", color = Muted, fontSize = 11.sp)
+            Text("Подготовленный офлайн-проект. Текст пока создаётся шаблонным движком, а источники не встроены в сцены автоматически.", color = Muted, fontSize = 11.sp)
             scenes.forEach { scene -> SceneCard(scene, tts, ttsReady) { onEdit(scene) } }
+            Button(onClick = onRender, modifier = Modifier.fillMaxWidth().height(54.dp), enabled = !isRendering, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                if (isRendering) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(9.dp))
+                    Text(renderProgress)
+                } else {
+                    Icon(Icons.Default.Movie, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("СОЗДАТЬ ВИДЕО", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+            }
+            if (hasRenderedFile) {
+                Text("Первый рендер: вертикальный MP4 с оформленными карточками сцен. Фото/видеостоки, анимация и озвучка в файл будут добавлены следующим этапом.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                if (!hasSavedVideo) {
+                    OutlinedButton(onClick = onSaveMp4, modifier = Modifier.fillMaxWidth().height(50.dp), enabled = true, shape = RoundedCornerShape(14.dp)) {
+                        Text("СОХРАНИТЬ MP4 В ГАЛЕРЕЮ")
+                    }
+                } else {
+                    Button(onClick = onPreviewVideo, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                        Text("ПРОСМОТРЕТЬ ГОТОВОЕ ВИДЕО")
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Сохранить") }
+                OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Сохранить проект") }
                 Button(onClick = onExport, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Экспорт текста") }
             }
@@ -372,7 +447,7 @@ private fun SettingsScreen() {
         Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         EmptyPanel("Локальная обработка", "Проекты сохраняются на устройстве. Платные API не подключены.")
         EmptyPanel("Голос", "Уже доступно прослушивание текста сцен через системный Android TextToSpeech. Сохранение озвучки в аудиофайл и музыкальные дорожки ещё не реализованы.")
-        EmptyPanel("Формат видео", "Целевой формат — вертикальный 9:16, 1080 × 1920. Экспорт MP4 ещё не реализован.")
+        EmptyPanel("Формат видео", "Уже доступен первый офлайн-рендер вертикального MP4 540 × 960. Сейчас это карточки сцен без стоковых кадров и озвучки в аудиодорожке.")
     }
 }
 
