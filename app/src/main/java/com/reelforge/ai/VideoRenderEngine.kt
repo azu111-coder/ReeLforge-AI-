@@ -54,17 +54,24 @@ object VideoRenderEngine {
                 val stamp = System.currentTimeMillis()
                 val output = File(context.cacheDir, "reelforge_$stamp.mp4")
                 val silentVideo = File(context.cacheDir, "reelforge_${stamp}_silent.mp4")
-                main.post { onProgress("Подбираю изображения для сцен…") }
+                val musicFile = File(context.cacheDir, "reelforge_music_${stamp}.wav")
+                main.post { onProgress("Ищу лицензированные видеосцены…") }
+                val sceneVideos = SceneVideoFetcher.fetchForScenes(context, scenes) { done, total ->
+                    main.post { onProgress("Ищу видеофрагменты: $done из $total сцен") }
+                }
+                main.post { onProgress("Подбираю фотографии для недостающих сцен…") }
                 val sceneImages = SceneImageFetcher.fetchForScenes(context, scenes) { done, total ->
-                    main.post { onProgress("Подбираю планы: $done из $total сцен") }
+                    main.post { onProgress("Подбираю запасные планы: $done из $total сцен") }
                 }
                 try {
-                    encode(title, scenes, sceneImages, seconds, silentVideo) { done, total ->
-                        main.post { onProgress("Рендер 30 FPS: ${(done * 100 / max(1, total))}%") }
+                    encode(title, scenes, sceneImages, sceneVideos, seconds, silentVideo) { done, total ->
+                        main.post { onProgress("Монтаж и рендер 30 FPS: ${(done * 100 / max(1, total))}%") }
                     }
+                    main.post { onProgress("Создаю оригинальную фоновую музыку…") }
+                    AmbientMusicEngine.create(seconds, musicFile)
                     if (narrationFile != null && narrationFile.exists()) {
-                        main.post { onProgress("Смешиваю дикторскую дорожку с видео…") }
-                        AudioMuxer.addNarration(silentVideo, narrationFile, output)
+                        main.post { onProgress("Смешиваю голос диктора и музыку…") }
+                        AudioMuxer.addNarrationWithMusic(silentVideo, narrationFile, musicFile, output)
                     } else {
                         check(silentVideo.renameTo(output)) { "Не удалось подготовить MP4." }
                     }
@@ -72,7 +79,9 @@ object VideoRenderEngine {
                     output
                 } finally {
                     sceneImages.flatten().forEach { runCatching { it.recycle() } }
+                    sceneVideos.filterNotNull().forEach { runCatching { it.close() } }
                     silentVideo.delete()
+                    musicFile.delete()
                     narrationFile?.delete()
                 }
             }
@@ -161,6 +170,7 @@ object VideoRenderEngine {
         title: String,
         scenes: List<ReelScene>,
         sceneImages: List<List<Bitmap>>,
+        sceneVideos: List<SceneVideoFetcher.VideoClip?>,
         seconds: Int,
         output: File,
         progress: (Int, Int) -> Unit
@@ -199,6 +209,8 @@ object VideoRenderEngine {
 
             val totalFrames = seconds * FPS
             var frameIndex = 0
+            var activeVideoScene = -1
+            var activeVideoFrame: Bitmap? = null
 
             while (frameIndex < totalFrames) {
                 val inputIndex = codec.dequeueInputBuffer(10_000)
@@ -219,8 +231,16 @@ object VideoRenderEngine {
                     } else {
                         sceneImages.getOrNull(min(scenes.lastIndex, sceneIndex + 1))?.firstOrNull()
                     }
+                    val clip = sceneVideos.getOrNull(sceneIndex)
+                    if (clip != null && (frameIndex % 3 == 0 || activeVideoScene != sceneIndex)) {
+                        activeVideoFrame?.let { if (!it.isRecycled) it.recycle() }
+                        val sceneTimeUs = (sceneProgress * clip.durationUs).toLong()
+                        activeVideoFrame = clip.frameAt(sceneTimeUs)
+                        activeVideoScene = sceneIndex
+                    }
+                    val visual = activeVideoFrame ?: currentPhoto
                     val frame = makeFrame(title, scenes[sceneIndex], sceneIndex, scenes.size,
-                        currentPhoto, nextPhoto, shotProgress)
+                        visual, if (activeVideoFrame == null) nextPhoto else null, shotProgress)
                     if (image != null) {
                         writeImage(image, frame)
                     } else {
@@ -289,6 +309,7 @@ object VideoRenderEngine {
             }
             check(muxerStarted) { "Не удалось создать MP4-дорожку." }
         } finally {
+            activeVideoFrame?.let { if (!it.isRecycled) it.recycle() }
             runCatching { codec.stop() }
             codec.release()
             if (muxerStarted) runCatching { muxer?.stop() }
