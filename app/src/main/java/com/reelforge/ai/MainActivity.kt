@@ -107,7 +107,7 @@ private fun ReelForgeApp() {
                         Text("REELFORGE", fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         Text("AI REELS STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
                     }
-                    Text("MVP 0.11.0", color = Muted, fontSize = 10.sp)
+                    Text("MVP 0.12.0", color = Muted, fontSize = 10.sp)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (tab) {
@@ -367,7 +367,7 @@ private fun CreateScreen(
                 Column(Modifier.weight(1f)) { SectionLabel("РАСКАДРОВКА"); Text(topic, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 Text("${scenes.size} сцен", color = Muted, fontSize = 11.sp)
             }
-            Text("Подготовленный офлайн-проект. Текст пока создаётся шаблонным движком, а источники не встроены в сцены автоматически.", color = Muted, fontSize = 11.sp)
+            Text("Подготовленный офлайн-проект. Текст сценария готовится офлайн; при монтаже ищутся открытые видео и фотографии, а недостающие планы заменяются графикой.", color = Muted, fontSize = 11.sp)
             scenes.forEach { scene -> SceneCard(scene, tts, ttsReady) { onEdit(scene) } }
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -527,7 +527,7 @@ private fun SettingsScreen() {
         Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         EmptyPanel("Локальная обработка", "Проекты сохраняются на устройстве. Платные API не подключены.")
         EmptyPanel("Голос", "Уже доступно прослушивание текста сцен через системный Android TextToSpeech. Сохранение озвучки в аудиофайл и музыкальные дорожки ещё не реализованы.")
-        EmptyPanel("Формат видео", "Уже доступен первый офлайн-рендер вертикального MP4 540 × 960. Сейчас это карточки сцен без стоковых кадров и озвучки в аудиодорожке.")
+        EmptyPanel("Формат видео", "Вертикальный MP4 720 × 1280 при 30 FPS. Монтаж использует открытые видеоматериалы Wikimedia Commons (CC0/Public Domain), фотографии как запасной вариант, голос и оригинальную фоновую музыку.")
     }
 }
 
