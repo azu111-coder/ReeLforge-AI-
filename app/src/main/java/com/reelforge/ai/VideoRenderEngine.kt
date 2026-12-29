@@ -331,6 +331,8 @@ object VideoRenderEngine {
         }
         canvas.drawRect(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), paint)
         paint.shader = null
+        canvas.save()
+        canvas.scale(WIDTH / 540f, HEIGHT / 960f)
         paint.color = 0xFFFF795C.toInt()
         canvas.drawRoundRect(RectF(38f, 55f, 502f, 64f), 5f, 5f, paint)
         paint.color = 0xFFFFB49F.toInt()
@@ -356,6 +358,7 @@ object VideoRenderEngine {
         paint.color = 0xFF9BA3AF.toInt()
         paint.textSize = 17f
         canvas.drawText("СЦЕНА ${scene.number}  •  ${scene.timecode}", 42f, 925f, paint)
+        canvas.restore()
         val pixels = IntArray(WIDTH * HEIGHT)
         bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
         val yy = ByteArray(WIDTH * HEIGHT)
