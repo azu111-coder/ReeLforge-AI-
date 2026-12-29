@@ -21,4 +21,4 @@ Turn one idea into a polished vertical Reel: research and script, storyboard, or
 6. Optional video-generation providers behind adapters.
 
 ## Current status
-Version 0.1.0 is a UI foundation only. It does not yet generate scripts, fetch Instagram trends, synthesize media or export a finished video.
+Version 0.2.0 includes an offline template-based script and storyboard draft generator. It creates scene timing, narration drafts, visual directions and on-screen captions from the user's topic. This is not yet an online AI writer, factual research service, media generator or finished-video exporter. Documentary facts and sources still require human verification.
