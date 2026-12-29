@@ -153,7 +153,8 @@ object VideoRenderEngine {
                         input.clear()
                         writePackedYuv(input, frame, colorFormat)
                     }
-                    codec.queueInputBuffer(inputIndex, 0, if (image != null) 0 else frame.packedSize, frameIndex * 1_000_000L / FPS, 0)
+                    codec.queueInputBuffer(inputIndex, 0, frame.packedSize, frameIndex * 1_000_000L / FPS, 0)
+                    image?.close()
                     frameIndex++
                     if (frameIndex % FPS == 0 || frameIndex == totalFrames) progress(frameIndex, totalFrames)
                 }
@@ -316,7 +317,6 @@ object VideoRenderEngine {
                 vb.put(vBase + col * vPlane.pixelStride, frame.v[p])
             }
         }
-        image.close()
     }
 
     private fun writePackedYuv(buffer: ByteBuffer, frame: YuvFrame, colorFormat: Int) {
