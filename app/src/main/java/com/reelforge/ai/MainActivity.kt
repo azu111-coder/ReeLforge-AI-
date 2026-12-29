@@ -107,7 +107,7 @@ private fun ReelForgeApp() {
                         Text("REELFORGE", fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         Text("AI REELS STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
                     }
-                    Text("MVP 0.9.0", color = Muted, fontSize = 10.sp)
+                    Text("MVP 0.10.0", color = Muted, fontSize = 10.sp)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (tab) {
@@ -405,7 +405,7 @@ private fun CreateScreen(
                 }
             }
             if (hasRenderedFile) {
-                Text("Вертикальный MP4 9:16: фотографии сцен с плавным движением и переходами, титры и голос диктора внутри видео.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                Text("Вертикальный MP4 9:16 · 30 кадров/с · несколько визуальных планов на сцену · плавные переходы · титры и голос внутри видео.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
                 OutlinedButton(onClick = onPreviewVideo, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
                     Text("ПРЕДПРОСМОТР ВИДЕО")
                 }
