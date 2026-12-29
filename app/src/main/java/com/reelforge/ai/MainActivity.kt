@@ -235,7 +235,19 @@ private fun SceneCard(scene: ReelScene, tts: TextToSpeech, ttsReady: Boolean, on
         Text(scene.voiceover, fontSize = 12.sp, lineHeight = 18.sp)
         Text("КАДР: ${scene.visual}", color = Color(0xFFD0D5DD), fontSize = 11.sp, lineHeight = 16.sp)
         Text("ТИТР: ${scene.caption}", color = Color(0xFFFFB49F), fontSize = 10.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {\n            TextButton(onClick = { if (ttsReady) tts.speak(scene.voiceover, TextToSpeech.QUEUE_FLUSH, null, "reelforge_scene_\\${scene.number}") }, enabled = ttsReady, contentPadding = PaddingValues(0.dp)) { Text(if (ttsReady) "Прослушать голос" else "Голос недоступен", color = Accent, fontSize = 11.sp) }\n            Spacer(Modifier.width(12.dp))\n            TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp)) { Text("Изменить", color = Accent, fontSize = 11.sp) }\n        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { if (ttsReady) tts.speak(scene.voiceover, TextToSpeech.QUEUE_FLUSH, null, "reelforge_scene_${scene.number}") },
+                enabled = ttsReady,
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text(if (ttsReady) "Прослушать голос" else "Голос недоступен", color = Accent, fontSize = 11.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp)) {
+                Text("Изменить", color = Accent, fontSize = 11.sp)
+            }
+        }
     }
 }
 
