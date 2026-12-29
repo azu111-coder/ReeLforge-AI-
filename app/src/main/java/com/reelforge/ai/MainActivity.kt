@@ -165,10 +165,18 @@ private fun ReelForgeApp() {
                             onGenerate = {
                                 if (idea.isBlank()) notice = "Сначала напиши тему ролика."
                                 else {
-                                    scenes = ScriptEngine.create(idea.trim(), duration, format)
+                                    val preparedScenes = ScriptEngine.create(idea.trim(), duration, format)
+                                    scenes = preparedScenes
                                     generatedTopic = idea.trim()
-                                    activeProjectId = null
-                                    notice = "Черновик создан офлайн. Это пока не генерация облачной AI-модели."
+                                    val project = ReelProject(UUID.randomUUID().toString(), idea.trim(),
+                                        duration, format, System.currentTimeMillis(), preparedScenes, researchSources)
+                                    activeProjectId = project.id
+                                    val updatedProjects = listOf(project) + projects.filterNot { it.id == project.id }
+                                    projects = updatedProjects
+                                    ProjectStore.save(context, updatedProjects)
+                                    renderedFile = null
+                                    savedVideoUri = null
+                                    notice = "Проект подготовлен и автоматически сохранён на телефоне. AI-шаблон работает офлайн."
                                 }
                             },
                             onEdit = { editingScene = it },
