@@ -11,10 +11,10 @@ One brief should eventually become an original, finished vertical video: researc
 - Edit each scene's title, narration, visual description and on-screen caption.
 - Save and reopen projects locally on the device using app-private preferences.
 - Export the current script/storyboard as text through Android's share sheet.
-- No paid API or server is required for these local functions.
+- User-triggered topic research through the public Russian Wikipedia API, with excerpts and direct source links.\n- Research references are saved with the local project.\n- No paid API or server is required for these local functions.
 
 ## Important limitations
-This version is not yet a connected generative AI writer. The offline script engine uses structured drafting templates. It does not research topics, verify facts, fetch live Instagram metrics, generate images/video/music, synthesize narration or render MP4. Trend Radar currently shows clearly labelled idea categories, not measured trends. Documentary claims must be researched and checked before publication.
+This version is not yet a connected generative AI writer. The offline script engine uses structured drafting templates. It does not independently verify facts across multiple sources, fetch live Instagram metrics, generate images/video/music or render MP4. Topic research currently searches Russian Wikipedia only. This is a starting reference, not comprehensive fact-checking. Wikipedia text is CC BY-SA; users should retain source attribution and follow the license when reusing text. Trend Radar currently shows clearly labelled idea categories, not measured trends. Documentary claims must be researched and checked before publication.
 
 ## Roadmap
 1. Stabilize and verify Android builds on real devices.
