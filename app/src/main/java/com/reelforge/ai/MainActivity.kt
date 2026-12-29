@@ -144,7 +144,7 @@ private fun ReelForgeApp() {
                                     renderedFile = null
                                     savedVideoUri = null
                                     renderProgress = "Создаю дикторскую дорожку…"
-                                    val narration = scenes.joinToString("\\n\\n") { it.voiceover }
+                                    val narration = scenes.joinToString("\n\n") { it.voiceover }
                                     VoiceNarrationEngine.createTemp(context, tts, selectedVoiceName, narration) { voiceResult ->
                                         voiceResult.onSuccess { narrationFile ->
                                             VideoRenderEngine.render(context, generatedTopic, duration, scenes,
