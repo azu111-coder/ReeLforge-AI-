@@ -30,7 +30,7 @@ import kotlin.math.min
 object VideoRenderEngine {
     private const val WIDTH = 540
     private const val HEIGHT = 960
-    private const val FPS = 15
+    private const val FPS = 30
     private val main = Handler(Looper.getMainLooper())
 
     fun render(
@@ -69,7 +69,7 @@ object VideoRenderEngine {
                 } else {
                     check(silentVideo.renameTo(output)) { "Не удалось подготовить MP4." }
                 }
-                sceneImages.filterNotNull().forEach { runCatching { it.recycle() } }
+                sceneImages.flatten().forEach { runCatching { it.recycle() } }
                 output
             }
             main.post { onComplete(result) }
@@ -116,7 +116,7 @@ object VideoRenderEngine {
     private fun encode(
         title: String,
         scenes: List<ReelScene>,
-        sceneImages: List<Bitmap?>,
+        sceneImages: List<List<Bitmap>>,
         seconds: Int,
         output: File,
         progress: (Int, Int) -> Unit
@@ -135,7 +135,7 @@ object VideoRenderEngine {
         }
         val format = MediaFormat.createVideoFormat("video/avc", WIDTH, HEIGHT).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
-            setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, 3_800_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
@@ -149,8 +149,7 @@ object VideoRenderEngine {
             codec.start()
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-            val framesPerScene = max(1, seconds * FPS / scenes.size)
-            val totalFrames = framesPerScene * scenes.size
+            val totalFrames = seconds * FPS
             var frameIndex = 0
 
             while (frameIndex < totalFrames) {
@@ -159,11 +158,21 @@ object VideoRenderEngine {
                     val image = if (colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) {
                         codec.getInputImage(inputIndex)
                     } else null
-                    val sceneIndex = min(scenes.lastIndex, frameIndex / framesPerScene)
-                    val sceneProgress = (frameIndex % framesPerScene).toFloat() / max(1, framesPerScene)
-                    val nextImage = sceneImages.getOrNull(min(scenes.lastIndex, sceneIndex + 1))
+                    val scenePosition = frameIndex.toFloat() / totalFrames * scenes.size
+                    val sceneIndex = min(scenes.lastIndex, scenePosition.toInt())
+                    val sceneProgress = (scenePosition - sceneIndex).coerceIn(0f, 1f)
+                    val shots = sceneImages.getOrNull(sceneIndex).orEmpty()
+                    val shotPosition = sceneProgress * max(1, shots.size)
+                    val shotIndex = if (shots.isEmpty()) 0 else min(shots.lastIndex, shotPosition.toInt())
+                    val shotProgress = if (shots.isEmpty()) sceneProgress else (shotPosition - shotIndex).coerceIn(0f, 1f)
+                    val currentPhoto = shots.getOrNull(shotIndex)
+                    val nextPhoto = if (shots.isNotEmpty() && shotIndex < shots.lastIndex) {
+                        shots.getOrNull(shotIndex + 1)
+                    } else {
+                        sceneImages.getOrNull(min(scenes.lastIndex, sceneIndex + 1))?.firstOrNull()
+                    }
                     val frame = makeFrame(title, scenes[sceneIndex], sceneIndex, scenes.size,
-                        sceneImages.getOrNull(sceneIndex), nextImage, sceneProgress)
+                        currentPhoto, nextPhoto, shotProgress)
                     if (image != null) {
                         writeImage(image, frame)
                     } else {
