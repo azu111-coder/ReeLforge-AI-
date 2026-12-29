@@ -52,8 +52,12 @@ object VideoRenderEngine {
                     else -> 60
                 }
                 val output = File(context.cacheDir, "reelforge_${System.currentTimeMillis()}.mp4")
-                encode(title, scenes, seconds, output) { done, total ->
-                    main.post { onProgress("Рендеринг видео: ${(done * 100 / max(1, total))}%") }
+                main.post { onProgress("Подбираю изображения для сцен…") }
+                val sceneImages = SceneImageFetcher.fetchForScenes(context, scenes) { done, total ->
+                    main.post { onProgress("Найдено изображений: $done из $total") }
+                }
+                encode(title, scenes, sceneImages, seconds, output) { done, total ->
+                    main.post { onProgress("Собираю видеоряд: ${(done * 100 / max(1, total))}%") }
                 }
                 output
             }
@@ -101,6 +105,7 @@ object VideoRenderEngine {
     private fun encode(
         title: String,
         scenes: List<ReelScene>,
+        sceneImages: List<Bitmap?>,
         seconds: Int,
         output: File,
         progress: (Int, Int) -> Unit
@@ -135,7 +140,9 @@ object VideoRenderEngine {
 
             val framesPerScene = max(1, seconds * FPS / scenes.size)
             val totalFrames = framesPerScene * scenes.size
-            val sceneFrames = scenes.mapIndexed { index, scene -> makeFrame(title, scene, index, scenes.size) }
+            val sceneFrames = scenes.mapIndexed { index, scene ->
+                makeFrame(title, scene, index, scenes.size, sceneImages.getOrNull(index))
+            }
             var frameIndex = 0
 
             while (frameIndex < totalFrames) {
@@ -226,13 +233,24 @@ object VideoRenderEngine {
         val packedSize = WIDTH * HEIGHT * 3 / 2
     }
 
-    private fun makeFrame(title: String, scene: ReelScene, index: Int, count: Int): YuvFrame {
+    private fun makeFrame(title: String, scene: ReelScene, index: Int, count: Int, photo: Bitmap?): YuvFrame {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas.drawColor(android.graphics.Color.rgb(13, 19, 27))
-        paint.shader = android.graphics.LinearGradient(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(),
-            intArrayOf(0xFF26384A.toInt(), 0xFF17242F.toInt(), 0xFF10151D.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+        if (photo != null && !photo.isRecycled) {
+            val scale = max(WIDTH.toFloat() / photo.width, HEIGHT.toFloat() / photo.height)
+            val drawWidth = photo.width * scale
+            val drawHeight = photo.height * scale
+            val left = (WIDTH - drawWidth) / 2f
+            val top = (HEIGHT - drawHeight) / 2f
+            canvas.drawBitmap(photo, null, RectF(left, top, left + drawWidth, top + drawHeight), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, HEIGHT.toFloat(),
+                intArrayOf(0x88060A10.toInt(), 0x22060A10, 0xDD060A10.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+        } else {
+            paint.shader = android.graphics.LinearGradient(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(),
+                intArrayOf(0xFF26384A.toInt(), 0xFF17242F.toInt(), 0xFF10151D.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+        }
         canvas.drawRect(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat(), paint)
         paint.shader = null
         paint.color = 0xFFFF795C.toInt()
