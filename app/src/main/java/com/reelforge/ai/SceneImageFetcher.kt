@@ -34,7 +34,7 @@ object SceneImageFetcher {
             setRequestProperty("Accept", "application/json")
         }
         try {
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) return emptyList()
             val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val pages = root.optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
             val results = mutableListOf<Bitmap>()
