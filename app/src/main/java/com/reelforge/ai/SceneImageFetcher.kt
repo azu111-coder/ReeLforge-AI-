@@ -21,16 +21,16 @@ object SceneImageFetcher {
     }
 
     private fun findImages(context: Context, scene: ReelScene, wanted: Int): List<Bitmap> {
-        val queryText = listOf(scene.heading, scene.visual.take(90))
+        val queryText = listOf(scene.visual.take(120), scene.heading)
             .joinToString(" ").replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().take(150)
         if (queryText.isBlank()) return emptyList()
         val query = URLEncoder.encode(queryText, "UTF-8")
-        val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrnamespace=6&gsrlimit=18&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=1000&format=json&formatversion=2"
+        val endpoint = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$query&gsrnamespace=6&gsrlimit=18&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=720&format=json&formatversion=2"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
             readTimeout = 15000
-            setRequestProperty("User-Agent", "ReelForgeAI/0.6 (Android; Wikimedia Commons image search)")
+            setRequestProperty("User-Agent", "ReelForgeAI/1.0 (Android; Wikimedia Commons image search)")
             setRequestProperty("Accept", "application/json")
         }
         try {
