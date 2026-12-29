@@ -25,13 +25,12 @@ import kotlin.math.min
 
 /**
  * Offline first-pass renderer. It creates a vertical MP4 from the prepared storyboard.
- * This version uses designed motionless scene cards; stock footage, transitions and narration
- * are intentionally not claimed as implemented yet.
+ * Scene photographs receive a slow camera move and crossfade; narration is muxed into the final MP4.
  */
 object VideoRenderEngine {
     private const val WIDTH = 540
     private const val HEIGHT = 960
-    private const val FPS = 5
+    private const val FPS = 15
     private val main = Handler(Looper.getMainLooper())
 
     fun render(
@@ -136,7 +135,7 @@ object VideoRenderEngine {
         }
         val format = MediaFormat.createVideoFormat("video/avc", WIDTH, HEIGHT).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
-            setInteger(MediaFormat.KEY_BIT_RATE, 1_800_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
