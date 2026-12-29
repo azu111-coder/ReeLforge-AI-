@@ -56,11 +56,9 @@ object VideoRenderEngine {
                 val silentVideo = File(context.cacheDir, "reelforge_${stamp}_silent.mp4")
                 val musicFile = File(context.cacheDir, "reelforge_music_${stamp}.wav")
                 main.post { onProgress("Ищу лицензированные видеосцены…") }
-                val sceneVideos = SceneVideoFetcher.fetchForScenes(context, scenes) { done, total ->
-                    main.post { onProgress("Ищу видеофрагменты: $done из $total сцен") }
-                }
+                val sceneVideos = List<SceneVideoFetcher.VideoClip?>(scenes.size) { null }
                 main.post { onProgress("Подбираю фотографии для недостающих сцен…") }
-                val sceneImages = SceneImageFetcher.fetchForScenes(context, scenes) { done, total ->
+                val sceneImages = SceneImageFetcher.fetchForScenes(context, title, scenes) { done, total ->
                     main.post { onProgress("Подбираю запасные планы: $done из $total сцен") }
                 }
                 try {
