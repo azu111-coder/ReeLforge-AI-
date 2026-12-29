@@ -39,6 +39,7 @@ object VideoRenderEngine {
         title: String,
         durationLabel: String,
         scenes: List<ReelScene>,
+        narrationFile: File? = null,
         onProgress: (String) -> Unit,
         onComplete: (Result<File>) -> Unit
     ) {
@@ -51,14 +52,25 @@ object VideoRenderEngine {
                     durationLabel.startsWith("5") -> 300
                     else -> 60
                 }
-                val output = File(context.cacheDir, "reelforge_${System.currentTimeMillis()}.mp4")
+                val stamp = System.currentTimeMillis()
+                val output = File(context.cacheDir, "reelforge_$stamp.mp4")
+                val silentVideo = File(context.cacheDir, "reelforge_${stamp}_silent.mp4")
                 main.post { onProgress("Подбираю изображения для сцен…") }
                 val sceneImages = SceneImageFetcher.fetchForScenes(context, scenes) { done, total ->
                     main.post { onProgress("Найдено изображений: $done из $total") }
                 }
-                encode(title, scenes, sceneImages, seconds, output) { done, total ->
+                encode(title, scenes, sceneImages, seconds, silentVideo) { done, total ->
                     main.post { onProgress("Собираю видеоряд: ${(done * 100 / max(1, total))}%") }
                 }
+                if (narrationFile != null && narrationFile.exists()) {
+                    main.post { onProgress("Добавляю голос диктора в MP4…") }
+                    AudioMuxer.addNarration(silentVideo, narrationFile, output)
+                    silentVideo.delete()
+                    narrationFile.delete()
+                } else {
+                    check(silentVideo.renameTo(output)) { "Не удалось подготовить MP4." }
+                }
+                sceneImages.filterNotNull().forEach { runCatching { it.recycle() } }
                 output
             }
             main.post { onComplete(result) }
