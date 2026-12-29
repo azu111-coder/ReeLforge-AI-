@@ -1,24 +1,29 @@
 # ReelForge AI
 
-Android-first AI production studio focused exclusively on Instagram Reels.
+Android-first production studio focused exclusively on Instagram Reels.
 
-## Product vision
-Turn one idea into a polished vertical Reel: research and script, storyboard, original/cleared visuals, voiceover, music, captions, motion graphics and automated edit.
+## Product direction
+One brief should eventually become an original, finished vertical video: research, script, storyboard, visuals, narration, music, captions, edit and MP4 export.
 
-## Principles
-- Zero-budget development: open-source tooling, free tiers and local processing where practical.
-- No mandatory paid API dependency in the core architecture.
-- Provider adapters so AI services can be swapped.
-- Trend analysis distinguishes measured metrics from estimates; no promises of views.
-- Original content; respect platform terms, copyright and API access rules.
+## Current MVP 0.3
+- Android studio navigation: Create, Projects, Trend Radar and Settings.
+- Offline storyboard draft with scene timing, narration placeholders, visual direction and captions.
+- Edit each scene's title, narration, visual description and on-screen caption.
+- Save and reopen projects locally on the device using app-private preferences.
+- Export the current script/storyboard as text through Android's share sheet.
+- No paid API or server is required for these local functions.
 
-## MVP
-1. Android app shell and creative brief.
-2. Script + storyboard workflow.
-3. Rendering engine using open tooling.
-4. Voice, captions, graphics and licensed media.
-5. Trend Radar using accessible, permitted sources.
-6. Optional video-generation providers behind adapters.
+## Important limitations
+This version is not yet a connected generative AI writer. The offline script engine uses structured drafting templates. It does not research topics, verify facts, fetch live Instagram metrics, generate images/video/music, synthesize narration or render MP4. Trend Radar currently shows clearly labelled idea categories, not measured trends. Documentary claims must be researched and checked before publication.
 
-## Current status
-Version 0.2.0 includes an offline template-based script and storyboard draft generator. It creates scene timing, narration drafts, visual directions and on-screen captions from the user's topic. This is not yet an online AI writer, factual research service, media generator or finished-video exporter. Documentary facts and sources still require human verification.
+## Roadmap
+1. Stabilize and verify Android builds on real devices.
+2. Add provider-independent research and language-model adapters, with optional free/local providers.
+3. Add source-linked fact checking and scene-level regeneration.
+4. Add offline/available-device text-to-speech and audio mixing.
+5. Build a vertical 9:16 media timeline and MP4 renderer using legally usable assets.
+6. Connect permitted trend data sources; distinguish observed metrics from estimates.
+7. Add optional video-generation adapters only where costs and licenses are transparent.
+
+## Cost principle
+Keep development and the core workflow usable without mandatory paid APIs. Cloud video generation and large-scale hosted inference cannot honestly be promised as permanently free; optional paid capacity must be separated from the free local core.
