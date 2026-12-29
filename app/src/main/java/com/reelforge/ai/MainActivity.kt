@@ -69,7 +69,7 @@ private fun ReelForgeApp() {
     fun persistCurrent() {
         if (scenes.isEmpty()) return
         val project = ReelProject(activeProjectId ?: UUID.randomUUID().toString(), generatedTopic,
-            duration, format, System.currentTimeMillis(), scenes)
+            duration, format, System.currentTimeMillis(), scenes, researchSources)
         activeProjectId = project.id
         projects = listOf(project) + projects.filterNot { it.id == project.id }
         ProjectStore.save(context, projects)
@@ -143,7 +143,7 @@ private fun ReelForgeApp() {
                             })
                         StudioTab.PROJECTS -> ProjectsScreen(projects, onOpen = { p ->
                             generatedTopic = p.title; idea = p.title; duration = p.duration; format = p.style
-                            scenes = p.scenes; activeProjectId = p.id; tab = StudioTab.CREATE
+                            scenes = p.scenes; researchSources = p.sources; activeProjectId = p.id; tab = StudioTab.CREATE
                         }, onDelete = { p ->
                             projects = projects.filterNot { it.id == p.id }
                             ProjectStore.save(context, projects)
@@ -233,7 +233,7 @@ private fun CreateScreen(
         if (researchSources.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 SectionLabel("НАЙДЕННЫЕ МАТЕРИАЛЫ • WIKIPEDIA")
-                Text("Это справочные материалы для старта. Перед публикацией проверяй важные утверждения по независимым источникам.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                Text("Справочные материалы для старта. Проверяй важные утверждения по независимым источникам. Текст Википедии доступен по лицензии CC BY-SA; авторство и история правок — на странице источника.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
                 researchSources.forEach { source ->
                     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(13.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
