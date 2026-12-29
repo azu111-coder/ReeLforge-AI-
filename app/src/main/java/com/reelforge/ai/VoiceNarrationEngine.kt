@@ -20,6 +20,54 @@ import java.io.File
 object VoiceNarrationEngine {
     private val main = Handler(Looper.getMainLooper())
 
+    fun createTemp(
+        context: Context,
+        tts: TextToSpeech,
+        voiceName: String,
+        text: String,
+        onComplete: (Result<File>) -> Unit
+    ) {
+        val output = File(context.cacheDir, "reelforge_voice_for_video_${System.currentTimeMillis()}.wav")
+        val utteranceId = "reelforge_video_voice_${System.currentTimeMillis()}"
+        val voice = tts.voices?.firstOrNull { it.name == voiceName && it.locale.language == "ru" }
+        if (voice != null) tts.voice = voice
+        else {
+            val languageResult = tts.setLanguage(java.util.Locale("ru"))
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                onComplete(Result.failure(IllegalStateException("На устройстве нет русского голоса.")))
+                return
+            }
+        }
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) = Unit
+            override fun onDone(id: String?) {
+                if (id != utteranceId) return
+                val result = runCatching {
+                    require(output.exists() && output.length() > 44) { "Не удалось создать файл голоса." }
+                    output
+                }
+                main.post { onComplete(result) }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(id: String?) {
+                if (id == utteranceId) {
+                    output.delete()
+                    main.post { onComplete(Result.failure(IllegalStateException("Синтез речи завершился с ошибкой."))) }
+                }
+            }
+            override fun onError(id: String?, errorCode: Int) {
+                if (id == utteranceId) {
+                    output.delete()
+                    main.post { onComplete(Result.failure(IllegalStateException("Ошибка синтеза речи: код $errorCode"))) }
+                }
+            }
+        })
+        if (tts.synthesizeToFile(text, android.os.Bundle(), output, utteranceId) != TextToSpeech.SUCCESS) {
+            output.delete()
+            onComplete(Result.failure(IllegalStateException("Не удалось запустить синтез речи.")))
+        }
+    }
+
     fun createAndSave(
         context: Context,
         tts: TextToSpeech,
