@@ -56,21 +56,25 @@ object VideoRenderEngine {
                 val silentVideo = File(context.cacheDir, "reelforge_${stamp}_silent.mp4")
                 main.post { onProgress("Подбираю изображения для сцен…") }
                 val sceneImages = SceneImageFetcher.fetchForScenes(context, scenes) { done, total ->
-                    main.post { onProgress("Найдено изображений: $done из $total") }
+                    main.post { onProgress("Подбираю планы: $done из $total сцен") }
                 }
-                encode(title, scenes, sceneImages, seconds, silentVideo) { done, total ->
-                    main.post { onProgress("Собираю видеоряд: ${(done * 100 / max(1, total))}%") }
-                }
-                if (narrationFile != null && narrationFile.exists()) {
-                    main.post { onProgress("Добавляю голос диктора в MP4…") }
-                    AudioMuxer.addNarration(silentVideo, narrationFile, output)
+                try {
+                    encode(title, scenes, sceneImages, seconds, silentVideo) { done, total ->
+                        main.post { onProgress("Рендер 30 FPS: ${(done * 100 / max(1, total))}%") }
+                    }
+                    if (narrationFile != null && narrationFile.exists()) {
+                        main.post { onProgress("Смешиваю дикторскую дорожку с видео…") }
+                        AudioMuxer.addNarration(silentVideo, narrationFile, output)
+                    } else {
+                        check(silentVideo.renameTo(output)) { "Не удалось подготовить MP4." }
+                    }
+                    validateOutput(output, seconds)
+                    output
+                } finally {
+                    sceneImages.flatten().forEach { runCatching { it.recycle() } }
                     silentVideo.delete()
-                    narrationFile.delete()
-                } else {
-                    check(silentVideo.renameTo(output)) { "Не удалось подготовить MP4." }
+                    narrationFile?.delete()
                 }
-                sceneImages.flatten().forEach { runCatching { it.recycle() } }
-                output
             }
             main.post { onComplete(result) }
         }.start()
@@ -111,6 +115,35 @@ object VideoRenderEngine {
             }
             main.post { onComplete(result) }
         }.start()
+    }
+
+
+    private fun validateOutput(file: File, expectedSeconds: Int) {
+        val extractor = android.media.MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            val videoTrack = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+            } ?: error("В готовом MP4 нет видеодорожки.")
+            val format = extractor.getTrackFormat(videoTrack)
+            val width = format.getInteger(MediaFormat.KEY_WIDTH)
+            val height = format.getInteger(MediaFormat.KEY_HEIGHT)
+            require(width > 0 && height > 0 && height > width) { "Неверный вертикальный формат видео." }
+            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+            require(durationUs >= (expectedSeconds - 2).coerceAtLeast(1) * 1_000_000L) {
+                "Видео короче заданной длительности. Попробуй создать ролик ещё раз."
+            }
+            val fps = if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) format.getInteger(MediaFormat.KEY_FRAME_RATE) else FPS
+            require(fps >= 30) { "Кодек сохранил видео с частотой ниже 30 кадров/с." }
+            if (expectedSeconds > 0) {
+                val hasAudio = (0 until extractor.trackCount).any {
+                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                }
+                require(hasAudio) { "В готовом MP4 отсутствует звуковая дорожка." }
+            }
+        } finally {
+            extractor.release()
+        }
     }
 
     private fun encode(
