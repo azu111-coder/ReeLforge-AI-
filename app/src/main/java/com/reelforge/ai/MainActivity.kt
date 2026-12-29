@@ -89,7 +89,7 @@ private fun ReelForgeApp() {
                         Text("REELFORGE", fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                         Text("AI REELS STUDIO", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
                     }
-                    Text("MVP 0.3", color = Muted, fontSize = 10.sp)
+                    Text("MVP 0.4.0", color = Muted, fontSize = 10.sp)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (tab) {
@@ -200,7 +200,7 @@ private fun CreateScreen(
             Column(Modifier.align(Alignment.BottomStart)) {
                 Text("ОТ ИДЕИ ДО REELS", color = Color(0xFFFFB49F), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Spacer(Modifier.height(7.dp))
-                Text("Твоя AI-киностудия", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Твоя Reels-студия", fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("Сценарий • Кадры • Голос • Монтаж", color = Color.White.copy(alpha = .72f), fontSize = 11.sp)
             }
         }
@@ -260,7 +260,7 @@ private fun CreateScreen(
                 Column(Modifier.weight(1f)) { SectionLabel("РАСКАДРОВКА"); Text(topic, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 Text("${scenes.size} сцен", color = Muted, fontSize = 11.sp)
             }
-            Text("Черновик создан локальным шаблонным движком. Документальные факты и источники пока не проверяются.", color = Muted, fontSize = 11.sp)
+            Text("Офлайн-черновик: это структура и заготовка текста, а не полноценный AI-сценарий. Найденные материалы пока не проверяются автоматически и не встроены в текст сцен.", color = Muted, fontSize = 11.sp)
             scenes.forEach { scene -> SceneCard(scene, tts, ttsReady) { onEdit(scene) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onSave, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Сохранить") }
@@ -371,7 +371,7 @@ private fun SettingsScreen() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         EmptyPanel("Локальная обработка", "Проекты сохраняются на устройстве. Платные API не подключены.")
-        EmptyPanel("Голос и музыка", "Следующий этап: офлайн-озвучка Android TextToSpeech и управление музыкальными дорожками.")
+        EmptyPanel("Голос", "Уже доступно прослушивание текста сцен через системный Android TextToSpeech. Сохранение озвучки в аудиофайл и музыкальные дорожки ещё не реализованы.")
         EmptyPanel("Формат видео", "Целевой формат — вертикальный 9:16, 1080 × 1920. Экспорт MP4 ещё не реализован.")
     }
 }
