@@ -133,6 +133,15 @@ private fun ReelForgeApp() {
                                         appendLine("КАДР: ${s.visual}")
                                         appendLine("ТИТР: ${s.caption}")
                                     }
+                                    if (researchSources.isNotEmpty()) {
+                                        appendLine("\nИСТОЧНИКИ ДЛЯ ПОДГОТОВКИ")
+                                        researchSources.forEachIndexed { index, source ->
+                                            appendLine("${index + 1}. ${source.title}")
+                                            appendLine(source.url)
+                                            appendLine(source.extract)
+                                        }
+                                        appendLine("Материалы Википедии распространяются по лицензии CC BY-SA. Проверь условия повторного использования.")
+                                    }
                                 }
                                 val send = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
