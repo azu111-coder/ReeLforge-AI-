@@ -202,6 +202,8 @@ object VideoRenderEngine {
         var track = -1
         var outputDone = false
         val bufferInfo = MediaCodec.BufferInfo()
+        var activeVideoFrame: Bitmap? = null
+        var activeVideoScene = -1
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
@@ -209,8 +211,6 @@ object VideoRenderEngine {
 
             val totalFrames = seconds * FPS
             var frameIndex = 0
-            var activeVideoScene = -1
-            var activeVideoFrame: Bitmap? = null
 
             while (frameIndex < totalFrames) {
                 val inputIndex = codec.dequeueInputBuffer(10_000)
@@ -232,11 +232,15 @@ object VideoRenderEngine {
                         sceneImages.getOrNull(min(scenes.lastIndex, sceneIndex + 1))?.firstOrNull()
                     }
                     val clip = sceneVideos.getOrNull(sceneIndex)
-                    if (clip != null && (frameIndex % 3 == 0 || activeVideoScene != sceneIndex)) {
+                    if (activeVideoScene != sceneIndex) {
+                        activeVideoFrame?.let { if (!it.isRecycled) it.recycle() }
+                        activeVideoFrame = null
+                        activeVideoScene = sceneIndex
+                    }
+                    if (clip != null && frameIndex % 3 == 0) {
                         activeVideoFrame?.let { if (!it.isRecycled) it.recycle() }
                         val sceneTimeUs = (sceneProgress * clip.durationUs).toLong()
                         activeVideoFrame = clip.frameAt(sceneTimeUs)
-                        activeVideoScene = sceneIndex
                     }
                     val visual = activeVideoFrame ?: currentPhoto
                     val frame = makeFrame(title, scenes[sceneIndex], sceneIndex, scenes.size,
