@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -71,6 +72,16 @@ private fun ReelForgeApp() {
     var renderedFile by remember { mutableStateOf<File?>(null) }
     var savedVideoUri by remember { mutableStateOf<Uri?>(null) }
     var isSavingVideo by remember { mutableStateOf(false) }
+    var selectedVoiceName by remember { mutableStateOf("") }
+    var isSavingNarration by remember { mutableStateOf(false) }
+    var narrationSaved by remember { mutableStateOf(false) }
+    val russianVoices = remember(ttsReady) {
+        if (ttsReady) tts.voices?.filter { it.locale.language == "ru" }?.sortedBy { it.name } ?: emptyList()
+        else emptyList()
+    }
+    LaunchedEffect(ttsReady, russianVoices) {
+        if (ttsReady && selectedVoiceName.isBlank()) selectedVoiceName = russianVoices.firstOrNull()?.name.orEmpty()
+    }
 
     fun persistCurrent() {
         if (scenes.isEmpty()) return
@@ -103,6 +114,26 @@ private fun ReelForgeApp() {
                             format, { format = it }, scenes, generatedTopic, tts, ttsReady,
                             researchSources, isResearching, researchError,
                             isRendering, renderProgress, renderedFile != null, savedVideoUri != null,
+                            russianVoices.map { it.name }, selectedVoiceName,
+                            isSavingNarration, narrationSaved,
+                            onVoiceSelect = { selectedVoiceName = it; narrationSaved = false },
+                            onSaveNarration = {
+                                if (scenes.isEmpty()) notice = "Сначала создай проект."
+                                else if (!ttsReady) notice = "Системный синтез речи недоступен."
+                                else if (isSavingNarration) Unit
+                                else {
+                                    isSavingNarration = true
+                                    narrationSaved = false
+                                    val narration = scenes.joinToString("\n\n") { it.voiceover }
+                                    VoiceNarrationEngine.createAndSave(context, tts, selectedVoiceName, narration) { result ->
+                                        isSavingNarration = false
+                                        result.onSuccess {
+                                            narrationSaved = true
+                                            notice = "Озвучка сохранена в Музыка/ReelForge."
+                                        }.onFailure { error -> notice = "Не удалось создать озвучку: ${error.message ?: "ошибка"}" }
+                                    }
+                                }
+                            },
                             onRender = {
                                 if (scenes.isEmpty()) notice = "Сначала создай проект."
                                 else {
@@ -249,6 +280,8 @@ private fun CreateScreen(
     tts: TextToSpeech, ttsReady: Boolean,
     researchSources: List<ResearchSource>, isResearching: Boolean, researchError: String,
     isRendering: Boolean, renderProgress: String, hasRenderedFile: Boolean, hasSavedVideo: Boolean,
+    voiceNames: List<String>, selectedVoiceName: String, isSavingNarration: Boolean, narrationSaved: Boolean,
+    onVoiceSelect: (String) -> Unit, onSaveNarration: () -> Unit,
     onRender: () -> Unit, onSaveMp4: () -> Unit, onPreviewVideo: () -> Unit,
     onResearch: () -> Unit, onOpenSource: (String) -> Unit,
     onGenerate: () -> Unit, onEdit: (ReelScene) -> Unit, onSave: () -> Unit, onExport: () -> Unit
@@ -322,6 +355,30 @@ private fun CreateScreen(
             }
             Text("Подготовленный офлайн-проект. Текст пока создаётся шаблонным движком, а источники не встроены в сцены автоматически.", color = Muted, fontSize = 11.sp)
             scenes.forEach { scene -> SceneCard(scene, tts, ttsReady) { onEdit(scene) } }
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionLabel("ГОЛОС ДИКТОРА")
+                if (voiceNames.isEmpty()) {
+                    Text("Русские голоса не найдены. Проверь установленные голоса в настройках синтеза речи Android.", color = Muted, fontSize = 11.sp)
+                } else {
+                    Text("Выбери установленный голос. Доступность и качество зависят от движка речи телефона.", color = Muted, fontSize = 11.sp)
+                    ChoiceRow(voiceNames, selectedVoiceName, onVoiceSelect)
+                    OutlinedButton(onClick = {
+                        val sample = "Привет! Это пример голоса для твоего ролика."
+                        tts.voices?.firstOrNull { it.name == selectedVoiceName }?.let { tts.voice = it }
+                        tts.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "reelforge_voice_sample")
+                    }, modifier = Modifier.fillMaxWidth(), enabled = ttsReady && selectedVoiceName.isNotBlank()) {
+                        Text("ПРОСЛУШАТЬ ВЫБРАННЫЙ ГОЛОС")
+                    }
+                }
+                Button(onClick = onSaveNarration, modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSavingNarration && ttsReady && scenes.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                    if (isSavingNarration) CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Text(if (narrationSaved) "ОЗВУЧКА СОХРАНЕНА — СОЗДАТЬ ЕЩЁ РАЗ" else "СОЗДАТЬ И СОХРАНИТЬ ОЗВУЧКУ")
+                }
+                Text("Сейчас озвучка сохраняется отдельным WAV-файлом. Встраивание голоса непосредственно в MP4 — следующий технический шаг.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+            }
             Button(onClick = onRender, modifier = Modifier.fillMaxWidth().height(54.dp), enabled = !isRendering, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
                 if (isRendering) {
                     CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
@@ -334,7 +391,7 @@ private fun CreateScreen(
                 }
             }
             if (hasRenderedFile) {
-                Text("Первый рендер: вертикальный MP4 с оформленными карточками сцен. Фото/видеостоки, анимация и озвучка в файл будут добавлены следующим этапом.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                Text("Первый рендер: вертикальный MP4 с карточками сцен. Озвучка пока создаётся отдельным WAV-файлом; фото/видеостоки, анимация и сведение звука в MP4 ещё впереди.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
                 if (!hasSavedVideo) {
                     OutlinedButton(onClick = onSaveMp4, modifier = Modifier.fillMaxWidth().height(50.dp), enabled = true, shape = RoundedCornerShape(14.dp)) {
                         Text("СОХРАНИТЬ MP4 В ГАЛЕРЕЮ")
