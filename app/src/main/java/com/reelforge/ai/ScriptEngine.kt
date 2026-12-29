@@ -32,10 +32,10 @@ object ScriptEngine {
                     if (index == count - 1) append(" Это помогает увидеть общую картину темы «$topic».")
                 }
             } else fallbackNarration(topic, style, index)
-            val visual = if (source != null) "Иллюстрация по теме «$topic»: \${source.title}. \${fact.take(150)}"
+            val visual = if (source != null) "Иллюстрация по теме «$topic»: ${source.title}. ${fact.take(150)}"
                 else beat.visual.replace("{topic}", topic)
             val caption = (source?.title ?: beat.caption).uppercase().take(46)
-            ReelScene(index + 1, "\${clock(start)}–\${clock(cursor)}", heading, narration, visual, caption)
+            ReelScene(index + 1, "${clock(start)}–${clock(cursor)}", heading, narration, visual, caption)
         }
     }
 
