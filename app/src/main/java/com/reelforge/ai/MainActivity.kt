@@ -1,6 +1,7 @@
 package com.reelforge.ai
 
 import android.content.Intent
+import androidx.core.content.FileProvider
 import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -181,11 +182,13 @@ private fun ReelForgeApp() {
                                 }
                             },
                             onPreviewVideo = {
-                                savedVideoUri?.let { uri ->
+                                renderedFile?.let { file ->
                                     runCatching {
+                                        val uri = FileProvider.getUriForFile(context,
+                                            "${context.packageName}.fileprovider", file)
                                         context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
                                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                    }.onFailure { notice = "Не найдено приложение для просмотра видео." }
+                                    }.onFailure { notice = "Не удалось открыть предпросмотр: ${it.message ?: "ошибка"}" }
                                 }
                             },
                             onResearch = {
@@ -388,7 +391,7 @@ private fun CreateScreen(
                     if (isSavingNarration) CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
                     else Text(if (narrationSaved) "ОЗВУЧКА СОХРАНЕНА — СОЗДАТЬ ЕЩЁ РАЗ" else "СОЗДАТЬ И СОХРАНИТЬ ОЗВУЧКУ")
                 }
-                Text("Сейчас озвучка сохраняется отдельным WAV-файлом. Встраивание голоса непосредственно в MP4 — следующий технический шаг.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                Text("Выбранный голос можно сохранить отдельно. При создании видео дикторская дорожка автоматически встраивается в MP4.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
             }
             Button(onClick = onRender, modifier = Modifier.fillMaxWidth().height(54.dp), enabled = !isRendering, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
                 if (isRendering) {
@@ -402,15 +405,16 @@ private fun CreateScreen(
                 }
             }
             if (hasRenderedFile) {
-                Text("Первый рендер: вертикальный MP4 с карточками сцен. Озвучка пока создаётся отдельным WAV-файлом; фото/видеостоки, анимация и сведение звука в MP4 ещё впереди.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                Text("Вертикальный MP4 9:16: фотографии сцен с плавным движением и переходами, титры и голос диктора внутри видео.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                OutlinedButton(onClick = onPreviewVideo, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
+                    Text("ПРЕДПРОСМОТР ВИДЕО")
+                }
                 if (!hasSavedVideo) {
-                    OutlinedButton(onClick = onSaveMp4, modifier = Modifier.fillMaxWidth().height(50.dp), enabled = true, shape = RoundedCornerShape(14.dp)) {
+                    Button(onClick = onSaveMp4, modifier = Modifier.fillMaxWidth().height(50.dp), enabled = true, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
                         Text("СОХРАНИТЬ MP4 В ГАЛЕРЕЮ")
                     }
                 } else {
-                    Button(onClick = onPreviewVideo, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
-                        Text("ПРОСМОТРЕТЬ ГОТОВОЕ ВИДЕО")
-                    }
+                    Text("MP4 уже сохранён в Movies/ReelForge.", color = Accent, fontSize = 11.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
