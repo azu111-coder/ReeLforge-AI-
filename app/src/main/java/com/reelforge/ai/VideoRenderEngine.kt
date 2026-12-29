@@ -28,8 +28,8 @@ import kotlin.math.min
  * Scene photographs receive a slow camera move and crossfade; narration is muxed into the final MP4.
  */
 object VideoRenderEngine {
-    private const val WIDTH = 540
-    private const val HEIGHT = 960
+    private const val WIDTH = 720
+    private const val HEIGHT = 1280
     private const val FPS = 30
     private val main = Handler(Looper.getMainLooper())
 
@@ -130,17 +130,28 @@ object VideoRenderEngine {
             val height = format.getInteger(MediaFormat.KEY_HEIGHT)
             require(width > 0 && height > 0 && height > width) { "Неверный вертикальный формат видео." }
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
-            require(durationUs >= (expectedSeconds - 2).coerceAtLeast(1) * 1_000_000L) {
+            require(durationUs >= (expectedSeconds - 2).coerceAtLeast(1).toLong() * 1_000_000L) {
                 "Видео короче заданной длительности. Попробуй создать ролик ещё раз."
             }
-            val fps = if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) format.getInteger(MediaFormat.KEY_FRAME_RATE) else FPS
-            require(fps >= 30) { "Кодек сохранил видео с частотой ниже 30 кадров/с." }
-            if (expectedSeconds > 0) {
-                val hasAudio = (0 until extractor.trackCount).any {
-                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-                }
-                require(hasAudio) { "В готовом MP4 отсутствует звуковая дорожка." }
+            extractor.selectTrack(videoTrack)
+            val sampleBuffer = ByteBuffer.allocate(1024 * 1024)
+            var frameCount = 0
+            while (true) {
+                sampleBuffer.clear()
+                if (extractor.readSampleData(sampleBuffer, 0) < 0) break
+                frameCount++
+                extractor.advance()
             }
+            val minimumFrames = expectedSeconds * FPS - 2
+            require(frameCount >= minimumFrames) {
+                "Видеокодек сохранил только $frameCount кадров вместо $minimumFrames. MP4 не прошёл проверку 30 FPS."
+            }
+            val measuredFps = frameCount.toDouble() * 1_000_000.0 / durationUs.toDouble()
+            require(measuredFps >= 29.5) { "Фактическая частота видео ниже 30 FPS: ${"%.2f".format(measuredFps)}." }
+            val hasAudio = (0 until extractor.trackCount).any {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+            require(hasAudio) { "В готовом MP4 отсутствует звуковая дорожка." }
         } finally {
             extractor.release()
         }
@@ -156,6 +167,10 @@ object VideoRenderEngine {
     ) {
         val codec = MediaCodec.createEncoderByType("video/avc")
         val info = codec.codecInfo.getCapabilitiesForType("video/avc")
+        val videoCaps = info.videoCapabilities
+        require(videoCaps.areSizeAndRateSupported(WIDTH, HEIGHT, FPS.toDouble())) {
+            "Аппаратный кодек телефона не поддерживает вертикальное видео 720p при 30 FPS."
+        }
         val formats = info.colorFormats.toSet()
         val colorFormat = when {
             formats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible) ->
@@ -168,7 +183,7 @@ object VideoRenderEngine {
         }
         val format = MediaFormat.createVideoFormat("video/avc", WIDTH, HEIGHT).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
-            setInteger(MediaFormat.KEY_BIT_RATE, 3_800_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, 5_000_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
